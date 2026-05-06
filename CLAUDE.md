@@ -1,7 +1,7 @@
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan
-<!-- SPECKIT END -->
+<!-- SPECKIT END -->cpython-3.14.5rc1-linux-x86_64-gnu
 
 # ROBOK
 
@@ -9,8 +9,8 @@ Iniciativa para incorporar agentes de IA al ciclo de desarrollo de software, com
 
 ## Documento guía
 
-**`robok_vision_y_mvp_v1.md`** es la fuente de verdad y el spec de trabajo.
-`robok_capacidades_fundacionales_v_0.md` y `Arquitectura desacoplada.md` describen la visión grande — son referencia, no plan de construcción.
+**`docs/init/robok_vision_y_mvp_v1.md`** es la fuente de verdad y el spec de trabajo.
+`docs/init/robok_capacidades_fundacionales_v_0.md` y `docs/init/Arquitectura desacoplada.md` describen la visión grande — son referencia, no plan de construcción.
 
 ## MVP en construcción
 
@@ -28,6 +28,19 @@ Agente para el **registro arquitectónico de aplicaciones y tecnologías**. Cuat
 - Trazabilidad desde el inicio
 - Acoplamiento honesto — elegir un stack y comprometerse; abstraer solo cuando un cambio real lo exija
 - Diseñar para 12 meses, no para 5 años
+
+## Arquitectura del código
+
+Este proyecto usa **Hexagonal Pragmático** (Ports & Adapters simplificado).
+
+Regla central: `domain/` nunca importa de `infra/`. Nunca.
+
+- `domain/` — lógica de los 4 roles, modelos, ports (interfaces abstractas)
+- `infra/` — adapters concretos (LLM, storage, notificaciones, sistema de registro)
+- Un solo adapter por port en el MVP — sin intercambiabilidad prematura
+- Trazabilidad obligatoria en cada paso del flujo
+
+Doc completo: `docs/superpowers/specs/2026-05-06-clean-architecture-design.md`
 
 ## Spec-Driven Development
 
