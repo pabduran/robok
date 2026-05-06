@@ -1,0 +1,5 @@
+# Claude Code — settings locales y credenciales (no versionar)
+.claude/settings.local.json
+
+# Las skills de spec-kit sí se versionan (.claude/skills/)
+# para que el equipo las comparta
