@@ -1,0 +1,22 @@
+# Convenciones de naming para IDs de registro arquitectónico
+separador: "-"
+longitud_max_nombre: 40
+longitud_min_nombre: 3
+
+prefijos_por_tipo:
+  aplicacion: "APP"
+  tecnologia: "TECH"
+
+# Reglas de naming
+reglas:
+  - solo_minusculas_y_guiones: true
+  - sin_espacios: true
+  - sin_caracteres_especiales: true
+  - debe_incluir_area_negocio: false   # recomendado pero no obligatorio en MVP
+
+# Ejemplos válidos
+ejemplos_validos:
+  - APP-payments-gateway
+  - APP-user-auth
+  - TECH-event-streaming
+  - TECH-ml-platform

@@ -1,6 +1,7 @@
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
-shell commands, and other important information, read the current plan
+shell commands, and other important information, read the current plan:
+`specs/001-registro-arquitectonico/plan.md`
 <!-- SPECKIT END -->cpython-3.14.5rc1-linux-x86_64-gnu
 
 # ROBOK

@@ -3,3 +3,24 @@
 
 # Las skills de spec-kit sí se versionan (.claude/skills/)
 # para que el equipo las comparta
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Entorno local
+.env
+robok.db
+
+# OS
+.DS_Store
+Thumbs.db

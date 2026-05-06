@@ -1,0 +1,29 @@
+[project]
+name = "robok"
+version = "0.1.0"
+description = "ROBOK — Agente de registro arquitectónico de aplicaciones y tecnologías"
+requires-python = ">=3.12"
+dependencies = [
+    "anthropic>=0.40.0",
+    "slack-bolt>=1.21.0",
+    "sqlalchemy>=2.0.0",
+    "pyyaml>=6.0",
+    "python-dotenv>=1.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.23.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[tool.hatch.build.targets.wheel]
+packages = ["robok"]
