@@ -141,8 +141,27 @@ class SlackNotificationAdapter(NotificationPort):
             },
             {
                 "type": "section",
-                "text": {"type": "mrkdwn", "text": f"*Validaciones:*\n{alerta_header}{val_text}"},
+                "text": {"type": "mrkdwn", "text": f"*Validaciones:*\n{val_text}"},
             },
+        ]
+
+        if propuesta.tiene_alertas:
+            alertas_con_detalle = []
+            for v in propuesta.validaciones:
+                if not v.paso:
+                    linea = f"⚠️ *{v.tipo.upper()}*: {v.detalle}"
+                    if v.ids_similares:
+                        linea += f"\n    › Registros similares: `{'`, `'.join(v.ids_similares)}`"
+                    alertas_con_detalle.append(linea)
+            blocks.append({
+                "type": "section",
+                "text": {
+                    "type": "mrkdwn",
+                    "text": ":rotating_light: *Requiere atención antes de decidir:*\n" + "\n".join(alertas_con_detalle),
+                },
+            })
+
+        blocks += [
             {"type": "divider"},
             {
                 "type": "actions",
@@ -193,6 +212,58 @@ class SlackNotificationAdapter(NotificationPort):
             logger.info("Decisión registrada — propuesta_id=%s accion=%s", propuesta_id, decision.accion)
         else:
             logger.warning("set_decision: propuesta_id no encontrado — %s", propuesta_id)
+
+    # ── Historial ─────────────────────────────────────────────────────────
+
+    def formatear_listado_solicitudes(self, solicitudes) -> list[dict]:
+        """Genera bloques Block Kit para el listado del historial."""
+        if not solicitudes:
+            return [{"type": "section", "text": {"type": "mrkdwn", "text": "_No hay solicitudes registradas._"}}]
+
+        ICONOS = {
+            "borrador": "📝",
+            "en_validacion": "🔍",
+            "pendiente_aprobacion": "⏳",
+            "ejecutando": "⚙️",
+            "completada": "✅",
+            "rechazada": "❌",
+        }
+        blocks = [{"type": "header", "text": {"type": "plain_text", "text": "📋 Historial de solicitudes"}}]
+        for sol in solicitudes:
+            icono = ICONOS.get(sol.estado.value, "•")
+            fecha = sol.creada_en.strftime("%Y-%m-%d %H:%M")
+            blocks.append({
+                "type": "section",
+                "text": {
+                    "type": "mrkdwn",
+                    "text": f"{icono} *{sol.nombre_propuesto or sol.id[:8]}*  `{sol.estado.value}`\n_Solicitante: {sol.solicitante} — {fecha}_",
+                },
+                "accessory": {
+                    "type": "button",
+                    "action_id": "robok_ver_detalle",
+                    "text": {"type": "plain_text", "text": "Ver detalle"},
+                    "value": sol.id,
+                },
+            })
+        return blocks
+
+    def formatear_detalle_historial(self, solicitud, eventos) -> str:
+        """Genera texto plano del detalle de una solicitud para mensaje efímero."""
+        ICONOS_ROL = {"intake": "🔵", "validador": "🟡", "aprobador": "🟠", "ejecutor": "🟢", "sistema": "⚪"}
+        lineas = [
+            f"*Solicitud: {solicitud.nombre_propuesto or solicitud.id[:8]}*",
+            f"Estado actual: `{solicitud.estado.value}`",
+            f"Solicitante: {solicitud.solicitante}  |  Área: {solicitud.area_negocio or '—'}",
+            "",
+            "*Historial de eventos:*",
+        ]
+        for ev in eventos:
+            icono = ICONOS_ROL.get(ev.rol, "•")
+            ts = ev.timestamp.strftime("%H:%M:%S")
+            lineas.append(f"{icono} `[{ev.rol}]` *{ev.accion}* — {ts}")
+        if not eventos:
+            lineas.append("_Sin eventos registrados._")
+        return "\n".join(lineas)
 
     def notificar_solicitante(self, solicitud_id: str, mensaje: str) -> None:
         channel = self._routing.get(solicitud_id)

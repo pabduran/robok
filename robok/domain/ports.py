@@ -28,6 +28,12 @@ class StoragePort(ABC):
     @abstractmethod
     def buscar_registros_similares(self, nombre: str) -> list[str]: ...
 
+    @abstractmethod
+    def listar_solicitudes(self, limite: int = 10, estado_filtro: str | None = None) -> list[Solicitud]: ...
+
+    @abstractmethod
+    def obtener_historial_completo(self, solicitud_id: str) -> tuple[Solicitud, list[EventoTraza]]: ...
+
 
 class NotificationPort(ABC):
     """Envío de propuestas al arquitecto aprobador y notificaciones al solicitante."""

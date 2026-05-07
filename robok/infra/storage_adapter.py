@@ -3,6 +3,7 @@ import json
 import os
 import uuid
 from datetime import datetime
+from difflib import SequenceMatcher
 from pathlib import Path
 
 import yaml
@@ -141,32 +142,24 @@ class SQLiteStorageAdapter(StoragePort):
             ).fetchone()
         if not row:
             raise KeyError(f"Solicitud no encontrada: {id}")
-        return Solicitud(
-            id=row.id,
-            tipo=row.tipo,
-            nombre_propuesto=row.nombre_propuesto,
-            proposito=row.proposito,
-            stack_declarado=json.loads(row.stack_declarado or "[]"),
-            dueno_tecnico=row.dueno_tecnico,
-            solicitante=row.solicitante,
-            area_negocio=row.area_negocio,
-            estado=EstadoSolicitud(row.estado),
-            canal_origen=row.canal_origen,
-            creada_en=datetime.fromisoformat(row.creada_en),
-            actualizada_en=datetime.fromisoformat(row.actualizada_en),
-        )
+        return self._row_to_solicitud(row)
 
-    def buscar_registros_similares(self, nombre: str) -> list[str]:
+    def buscar_registros_similares(self, nombre: str, umbral: float = 0.6) -> list[str]:
         nombre_lower = nombre.lower()
         with self._engine.connect() as conn:
             rows = conn.execute(
                 text("SELECT nombre_propuesto FROM solicitudes WHERE estado = 'completada'")
             ).fetchall()
-        return [
-            r.nombre_propuesto
-            for r in rows
-            if r.nombre_propuesto and nombre_lower in r.nombre_propuesto.lower()
-        ]
+        resultado = []
+        for r in rows:
+            candidato = (r.nombre_propuesto or "").lower()
+            if not candidato:
+                continue
+            # Substring o similitud por SequenceMatcher
+            ratio = SequenceMatcher(None, nombre_lower, candidato).ratio()
+            if nombre_lower in candidato or candidato in nombre_lower or ratio >= umbral:
+                resultado.append(r.nombre_propuesto)
+        return resultado
 
     # --- Eventos ---
 
@@ -187,6 +180,56 @@ class SQLiteStorageAdapter(StoragePort):
                 },
             )
             conn.commit()
+
+    # --- Historial ---
+
+    def listar_solicitudes(self, limite: int = 10, estado_filtro: str | None = None) -> list[Solicitud]:
+        query = "SELECT * FROM solicitudes"
+        params: dict = {}
+        if estado_filtro:
+            query += " WHERE estado = :estado"
+            params["estado"] = estado_filtro
+        query += " ORDER BY creada_en DESC LIMIT :limite"
+        params["limite"] = limite
+        with self._engine.connect() as conn:
+            rows = conn.execute(text(query), params).fetchall()
+        return [self._row_to_solicitud(r) for r in rows]
+
+    def obtener_historial_completo(self, solicitud_id: str) -> tuple[Solicitud, list[EventoTraza]]:
+        solicitud = self.obtener_solicitud(solicitud_id)
+        with self._engine.connect() as conn:
+            rows = conn.execute(
+                text("SELECT * FROM eventos_traza WHERE solicitud_id = :id ORDER BY timestamp ASC"),
+                {"id": solicitud_id},
+            ).fetchall()
+        eventos = [
+            EventoTraza(
+                id=r.id,
+                solicitud_id=r.solicitud_id,
+                rol=r.rol,
+                accion=r.accion,
+                payload=json.loads(r.payload),
+                timestamp=datetime.fromisoformat(r.timestamp),
+            )
+            for r in rows
+        ]
+        return solicitud, eventos
+
+    def _row_to_solicitud(self, row) -> Solicitud:
+        return Solicitud(
+            id=row.id,
+            tipo=row.tipo,
+            nombre_propuesto=row.nombre_propuesto,
+            proposito=row.proposito,
+            stack_declarado=json.loads(row.stack_declarado or "[]"),
+            dueno_tecnico=row.dueno_tecnico,
+            solicitante=row.solicitante,
+            area_negocio=row.area_negocio,
+            estado=EstadoSolicitud(row.estado),
+            canal_origen=row.canal_origen,
+            creada_en=datetime.fromisoformat(row.creada_en),
+            actualizada_en=datetime.fromisoformat(row.actualizada_en),
+        )
 
     # --- Criterios ---
 

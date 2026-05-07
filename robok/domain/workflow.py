@@ -50,7 +50,28 @@ class Workflow:
         Lanza SolicitudRechazada o SolicitudRequiereModificaciones según la decisión.
         """
         logger.info("Iniciando flujo — solicitud_id=%s solicitante=%s", solicitud.id, solicitud.solicitante)
+        try:
+            return self._ejecutar_flujo(solicitud)
+        except (SolicitudRechazada, SolicitudRequiereModificaciones):
+            raise
+        except Exception as exc:
+            logger.error("Error inesperado en flujo — solicitud_id=%s error=%s", solicitud.id, exc)
+            try:
+                self._storage.registrar_evento(EventoTraza(
+                    solicitud_id=solicitud.id,
+                    rol="sistema",
+                    accion="error_inesperado",
+                    payload={
+                        "error": str(exc),
+                        "tipo": type(exc).__name__,
+                        "estado_al_error": solicitud.estado.value,
+                    },
+                ))
+            except Exception:
+                pass  # si storage falla, no podemos hacer nada
+            raise
 
+    def _ejecutar_flujo(self, solicitud: Solicitud) -> str:
         # Intake
         solicitud = self._intake.procesar(solicitud, self._storage)
         logger.info("Intake completado — nombre=%s estado=%s", solicitud.nombre_propuesto, solicitud.estado.value)
@@ -64,8 +85,18 @@ class Workflow:
         )
 
         # Gate humano — bloquea hasta recibir la decisión
-        self._notifications.enviar_propuesta_a_arquitecto(propuesta)
-        decision = self._notifications.solicitar_decision(propuesta)
+        try:
+            self._notifications.enviar_propuesta_a_arquitecto(propuesta)
+            decision = self._notifications.solicitar_decision(propuesta)
+        except Exception as exc:
+            logger.error("Error en notificación al arquitecto — propuesta_id=%s", propuesta.id)
+            self._storage.registrar_evento(EventoTraza(
+                solicitud_id=solicitud.id,
+                rol="sistema",
+                accion="error_notificacion",
+                payload={"error": str(exc), "propuesta_id": propuesta.id},
+            ))
+            raise
 
         self._storage.registrar_evento(EventoTraza(
             solicitud_id=solicitud.id,

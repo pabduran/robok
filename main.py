@@ -117,6 +117,30 @@ def build_app() -> tuple[App, SQLiteStorageAdapter, SlackNotificationAdapter, Wo
                 daemon=True,
             ).start()
 
+    # ── Historial: slash command ───────────────────────────────────────────
+    @slack_app.command("/robok-historial")
+    def handle_historial(ack, respond, command):
+        ack()
+        texto = command.get("text", "").strip()
+        estado_filtro = texto if texto else None
+        solicitudes = storage.listar_solicitudes(limite=10, estado_filtro=estado_filtro)
+        blocks = notifications.formatear_listado_solicitudes(solicitudes)
+        respond(blocks=blocks, text="Historial de solicitudes ROBOK", response_type="ephemeral")
+
+    # ── Historial: botón Ver detalle ───────────────────────────────────────
+    @slack_app.action("robok_ver_detalle")
+    def handle_ver_detalle(ack, body, client):
+        ack()
+        solicitud_id = body["actions"][0]["value"]
+        user_id = body["user"]["id"]
+        channel_id = body["channel"]["id"]
+        try:
+            solicitud, eventos = storage.obtener_historial_completo(solicitud_id)
+            texto = notifications.formatear_detalle_historial(solicitud, eventos)
+        except KeyError:
+            texto = f":warning: No se encontró la solicitud `{solicitud_id[:8]}`."
+        client.chat_postEphemeral(channel=channel_id, user=user_id, text=texto)
+
     # ── Aprobación: botón Aprobar ──────────────────────────────────────────
     @slack_app.action("robok_aprobar")
     def handle_aprobar(ack, body, client):

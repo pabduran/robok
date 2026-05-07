@@ -23,11 +23,21 @@ class AnthropicLLMAdapter(LLMPort):
 
         logger.debug("LLM request — model=%s prompt_chars=%d", self._model, len(mensaje_completo))
 
-        respuesta = self._client.messages.create(
-            model=self._model,
-            max_tokens=MAX_TOKENS,
-            messages=[{"role": "user", "content": mensaje_completo}],
-        )
+        try:
+            respuesta = self._client.messages.create(
+                model=self._model,
+                max_tokens=MAX_TOKENS,
+                messages=[{"role": "user", "content": mensaje_completo}],
+            )
+        except anthropic.APITimeoutError as exc:
+            logger.error("LLM timeout — model=%s", self._model)
+            raise RuntimeError("Timeout al invocar el LLM — reintentá más tarde") from exc
+        except anthropic.APIStatusError as exc:
+            logger.error("LLM API error — status=%s message=%s", exc.status_code, exc.message)
+            raise RuntimeError(f"Error del servicio LLM ({exc.status_code})") from exc
+        except anthropic.APIError as exc:
+            logger.error("LLM API error inesperado: %s", exc)
+            raise RuntimeError("Error inesperado al invocar el LLM") from exc
 
         texto = respuesta.content[0].text
         logger.debug("LLM response — chars=%d", len(texto))

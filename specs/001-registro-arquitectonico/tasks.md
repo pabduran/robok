@@ -52,24 +52,24 @@
 
 ### Intake (robok/domain/roles/intake.py)
 
-- [ ] T013 [US1] Implementar `IntakeRole.normalizar(solicitud, llm, storage)` en `robok/domain/roles/intake.py`: usa `LLMPort.completar()` con prompt que identifica campos faltantes y normaliza los presentes; persiste cambios de estado; registra `EventoTraza`
-- [ ] T014 [P] [US1] Escribir tests de dominio para `IntakeRole` en `tests/domain/test_intake.py`: test de normalización completa, test con campos faltantes, test de trazabilidad
+- [x] T013 [US1] Implementar `IntakeRole.normalizar(solicitud, llm, storage)` en `robok/domain/roles/intake.py`: usa `LLMPort.completar()` con prompt que identifica campos faltantes y normaliza los presentes; persiste cambios de estado; registra `EventoTraza`
+- [x] T014 [P] [US1] Escribir tests de dominio para `IntakeRole` en `tests/domain/test_intake.py`: test de normalización completa, test con campos faltantes, test de trazabilidad
 
 ### Validador (robok/domain/roles/validator.py)
 
-- [ ] T015 [US1] Implementar `ValidatorRole.validar(solicitud, llm, storage)` en `robok/domain/roles/validator.py`: ejecuta las 4 validaciones (duplicados via `buscar_registros_similares`, stack via `CriteriosArquitectura`, naming, dueño técnico); genera `Propuesta` con `ResultadoValidacion` por validación y lista de alertas; registra `EventoTraza`
-- [ ] T016 [P] [US1] Escribir tests de dominio para `ValidatorRole` en `tests/domain/test_validator.py`: test sin alertas (todo válido), test con stack inválido, test con duplicado detectado, test con dueño técnico faltante
+- [x] T015 [US1] Implementar `ValidatorRole.validar(solicitud, llm, storage)` en `robok/domain/roles/validator.py`: ejecuta las 4 validaciones (duplicados via `buscar_registros_similares`, stack via `CriteriosArquitectura`, naming, dueño técnico); genera `Propuesta` con `ResultadoValidacion` por validación y lista de alertas; registra `EventoTraza`
+- [x] T016 [P] [US1] Escribir tests de dominio para `ValidatorRole` en `tests/domain/test_validator.py`: test sin alertas (todo válido), test con stack inválido, test con duplicado detectado, test con dueño técnico faltante
 
 ### Ejecutor (robok/domain/roles/executor.py)
 
-- [ ] T017 [US1] Implementar `ExecutorRole.ejecutar(propuesta, storage, registration, notifications)` en `robok/domain/roles/executor.py`: llama a `RegistrationSystemPort.ejecutar_registro()`, notifica al solicitante, actualiza estado a `completada` o `rechazada` si falla; registra `EventoTraza`
-- [ ] T018 [P] [US1] Escribir tests de dominio para `ExecutorRole` en `tests/domain/test_executor.py`: test de ejecución exitosa, test de fallo del sistema downstream
+- [x] T017 [US1] Implementar `ExecutorRole.ejecutar(propuesta, storage, registration, notifications)` en `robok/domain/roles/executor.py`: llama a `RegistrationSystemPort.ejecutar_registro()`, notifica al solicitante, actualiza estado a `completada` o `rechazada` si falla; registra `EventoTraza`
+- [x] T018 [P] [US1] Escribir tests de dominio para `ExecutorRole` en `tests/domain/test_executor.py`: test de ejecución exitosa, test de fallo del sistema downstream
 
 ### Workflow + Slack Intake
 
-- [ ] T019 [US1] Implementar `Workflow` en `robok/domain/workflow.py`: recibe los 4 ports por parámetro (DI), orquesta `IntakeRole → ValidatorRole → (espera Decisión) → ExecutorRole`, valida transiciones de estado, delega a `NotificationPort` para el gate del arquitecto
-- [ ] T020 [US1] Implementar flujo conversacional de Intake en `robok/infra/notification_adapter.py`: escuchar mención del bot en Slack, iniciar `Solicitud`, conducir preguntas campo por campo según contrato `contracts/slack-intake-flow.md`, enviar confirmación al completarse
-- [ ] T021 [P] [US1] Escribir tests de dominio para `Workflow` en `tests/domain/test_workflow.py`: test de happy path completo con todos los mocks, test de transición inválida de estado
+- [x] T019 [US1] Implementar `Workflow` en `robok/domain/workflow.py`: recibe los 4 ports por parámetro (DI), orquesta `IntakeRole → ValidatorRole → (espera Decisión) → ExecutorRole`, valida transiciones de estado, delega a `NotificationPort` para el gate del arquitecto
+- [x] T020 [US1] Implementar flujo conversacional de Intake en `robok/infra/notification_adapter.py`: escuchar mención del bot en Slack, iniciar `Solicitud`, conducir preguntas campo por campo según contrato `contracts/slack-intake-flow.md`, enviar confirmación al completarse
+- [x] T021 [P] [US1] Escribir tests de dominio para `Workflow` en `tests/domain/test_workflow.py`: test de happy path completo con todos los mocks, test de transición inválida de estado
 
 **Checkpoint**: Flujo end-to-end funcional con stub adapter. Solicitante → bot conduce intake → propuesta aparece en `#arch-approvals` → al aprobar → `STUB-{uuid}` queda en storage.
 
@@ -81,11 +81,11 @@
 
 **Independent Test**: Recibir una propuesta pre-generada en `#arch-approvals` y verificar que las 3 acciones (aprobar / modificar / rechazar) funcionan, cambian el estado de la solicitud y notifican al solicitante con el mensaje correcto.
 
-- [ ] T022 [US2] Implementar `enviar_propuesta_a_arquitecto(propuesta)` en `robok/infra/notification_adapter.py`: construir mensaje Block Kit con todos los campos de la propuesta, alertas con badges (⚠️ si las hay), y 3 botones de acción según contrato `contracts/slack-approval-interface.md`
-- [ ] T023 [US2] Implementar handlers de callbacks de Slack Interactive Components en `main.py`/`robok/infra/notification_adapter.py`: manejar `action_id` de cada botón, abrir el modal correspondiente (observaciones / modificaciones / motivo de rechazo)
-- [ ] T024 [US2] Implementar procesamiento de `Decisión` en `robok/domain/workflow.py`: al recibir la decisión del arquitecto, crear entidad `Decisión`, actualizar estado de `Solicitud`, continuar a Ejecutor (si aprobada) o notificar solicitante (si modificaciones/rechazada)
-- [ ] T025 [US2] Implementar `notificar_solicitante(solicitud_id, mensaje)` en `robok/infra/notification_adapter.py`: enviar mensajes contextuales al solicitante según el tipo de decisión (aprobada → en ejecución, modificaciones → qué corregir, rechazada → motivo) según contrato
-- [ ] T026 [P] [US2] Escribir tests de dominio para el procesamiento de `Decisión` en `tests/domain/test_workflow.py`: test de aprobación → continúa a ejecutor, test de modificaciones → regresa a borrador con observaciones, test de rechazo → cierra como rechazada
+- [x] T022 [US2] Implementar `enviar_propuesta_a_arquitecto(propuesta)` en `robok/infra/notification_adapter.py`: construir mensaje Block Kit con todos los campos de la propuesta, alertas con badges (⚠️ si las hay), y 3 botones de acción según contrato `contracts/slack-approval-interface.md`
+- [x] T023 [US2] Implementar handlers de callbacks de Slack Interactive Components en `main.py`/`robok/infra/notification_adapter.py`: manejar `action_id` de cada botón, abrir el modal correspondiente (observaciones / modificaciones / motivo de rechazo)
+- [x] T024 [US2] Implementar procesamiento de `Decisión` en `robok/domain/workflow.py`: al recibir la decisión del arquitecto, crear entidad `Decisión`, actualizar estado de `Solicitud`, continuar a Ejecutor (si aprobada) o notificar solicitante (si modificaciones/rechazada)
+- [x] T025 [US2] Implementar `notificar_solicitante(solicitud_id, mensaje)` en `robok/infra/notification_adapter.py`: enviar mensajes contextuales al solicitante según el tipo de decisión (aprobada → en ejecución, modificaciones → qué corregir, rechazada → motivo) según contrato
+- [x] T026 [P] [US2] Escribir tests de dominio para el procesamiento de `Decisión` en `tests/domain/test_workflow.py`: test de aprobación → continúa a ejecutor, test de modificaciones → regresa a borrador con observaciones, test de rechazo → cierra como rechazada
 
 **Checkpoint**: Flujo completo end-to-end con gate humano real. Solicitante recibe notificación correcta según la decisión del arquitecto. Trazabilidad completa verificable en storage.
 
@@ -97,10 +97,10 @@
 
 **Independent Test**: Procesar 2-3 solicitudes de prueba (completadas y rechazadas), luego consultar el historial via Slack y verificar que cada solicitud muestra estado, actores y eventos correctamente.
 
-- [ ] T027 [US3] Agregar métodos de consulta en `robok/infra/storage_adapter.py`: `listar_solicitudes(limite, estado_filtro)` → lista paginada, `obtener_historial_completo(solicitud_id)` → `Solicitud` + `list[EventoTraza]` ordenados
-- [ ] T028 [US3] Implementar slash command `/robok-historial` en `main.py`: responde con listado de las últimas N solicitudes (estado, solicitante, fecha); cada ítem tiene botón "Ver detalle"
-- [ ] T029 [US3] Implementar vista de detalle de solicitud en `robok/infra/notification_adapter.py`: al hacer clic en "Ver detalle", mostrar mensaje efímero con todos los pasos del flujo reconstruidos desde `EventoTraza`
-- [ ] T030 [P] [US3] Escribir tests de dominio para las queries de historial en `tests/domain/test_storage_queries.py`: test de listado con estados mixtos, test de detalle con eventos completos
+- [x] T027 [US3] Agregar métodos de consulta en `robok/infra/storage_adapter.py`: `listar_solicitudes(limite, estado_filtro)` → lista paginada, `obtener_historial_completo(solicitud_id)` → `Solicitud` + `list[EventoTraza]` ordenados
+- [x] T028 [US3] Implementar slash command `/robok-historial` en `main.py`: responde con listado de las últimas N solicitudes (estado, solicitante, fecha); cada ítem tiene botón "Ver detalle"
+- [x] T029 [US3] Implementar vista de detalle de solicitud en `robok/infra/notification_adapter.py`: al hacer clic en "Ver detalle", mostrar mensaje efímero con todos los pasos del flujo reconstruidos desde `EventoTraza`
+- [x] T030 [P] [US3] Escribir tests de dominio para las queries de historial en `tests/domain/test_storage_queries.py`: test de listado con estados mixtos, test de detalle con eventos completos
 
 **Checkpoint**: El arquitecto puede ver historial completo y navegar al detalle de cualquier solicitud sin salir de Slack.
 
@@ -112,10 +112,10 @@
 
 **Independent Test**: Enviar una solicitud con nombre similar a uno existente en el storage y verificar que la propuesta al arquitecto tiene la alerta de duplicado identificando el ID similar. Enviar una con stack inválido y verificar que la alerta identifica cuál stack no está aprobado.
 
-- [ ] T031 [US4] Refinar `ValidatorRole.validar()` en `robok/domain/roles/validator.py`: mejorar lógica de `buscar_registros_similares` para detección por similitud de nombre (distancia de edición o prefijo); asegurar que `ResultadoValidacion` incluye `ids_similares` con contexto del ID encontrado
-- [ ] T032 [US4] Validación de stacks en `ValidatorRole`: contrastar cada ítem de `stack_declarado` contra `CriteriosArquitectura.stacks_aprobados`; generar alerta con detalle de cuál stack no está aprobado y sugerencia si hay stack similar aprobado
-- [ ] T033 [P] [US4] Completar tests de alertas en `tests/domain/test_validator.py`: test de duplicado con similitud parcial, test de múltiples stacks (algunos válidos, algunos no), test de propuesta con alertas combinadas
-- [ ] T034 [US4] Actualizar mensaje Block Kit del arquitecto en `robok/infra/notification_adapter.py`: cuando hay alertas, agregar sección "Requiere atención" con detalle de cada alerta antes de los botones de acción; incluir los `ids_similares` con links si aplica
+- [x] T031 [US4] Refinar `ValidatorRole.validar()` en `robok/domain/roles/validator.py`: mejorar lógica de `buscar_registros_similares` para detección por similitud de nombre (distancia de edición o prefijo); asegurar que `ResultadoValidacion` incluye `ids_similares` con contexto del ID encontrado
+- [x] T032 [US4] Validación de stacks en `ValidatorRole`: contrastar cada ítem de `stack_declarado` contra `CriteriosArquitectura.stacks_aprobados`; generar alerta con detalle de cuál stack no está aprobado y sugerencia si hay stack similar aprobado
+- [x] T033 [P] [US4] Completar tests de alertas en `tests/domain/test_validator.py`: test de duplicado con similitud parcial, test de múltiples stacks (algunos válidos, algunos no), test de propuesta con alertas combinadas
+- [x] T034 [US4] Actualizar mensaje Block Kit del arquitecto en `robok/infra/notification_adapter.py`: cuando hay alertas, agregar sección "Requiere atención" con detalle de cada alerta antes de los botones de acción; incluir los `ids_similares` con links si aplica
 
 **Checkpoint**: Solicitudes con alertas se distinguen visualmente en el canal de arquitectura. El arquitecto tiene información suficiente para decidir sin buscar contexto adicional.
 
@@ -125,10 +125,10 @@
 
 **Purpose**: Mejoras que afectan múltiples stories. Ejecutar solo cuando todas las stories objetivo del piloto estén completas.
 
-- [ ] T035 [P] Crear `tests/integration/test_flujo_completo.py`: test de integración end-to-end con Slack en modo test y SQLite en memoria — cubre el path completo de US1+US2
-- [ ] T036 Manejo de errores transversales en `robok/domain/workflow.py` y adapters: timeouts de LLM, errores de Slack API, fallo de storage — todos deben registrar `EventoTraza` con el error y no dejar solicitudes en estado inconsistente
-- [ ] T037 [P] Validar `quickstart.md` ejecutando el flujo de setup completo en entorno limpio y actualizando el doc con correcciones
-- [ ] T038 [P] Crear `README.md` a nivel de repo con descripción del proyecto, link al quickstart y los comandos Slack disponibles
+- [x] T035 [P] Crear `tests/integration/test_flujo_completo.py`: test de integración end-to-end con Slack en modo test y SQLite en memoria — cubre el path completo de US1+US2
+- [x] T036 Manejo de errores transversales en `robok/domain/workflow.py` y adapters: timeouts de LLM, errores de Slack API, fallo de storage — todos deben registrar `EventoTraza` con el error y no dejar solicitudes en estado inconsistente
+- [x] T037 [P] Validar `quickstart.md` ejecutando el flujo de setup completo en entorno limpio y actualizando el doc con correcciones
+- [x] T038 [P] Crear `README.md` a nivel de repo con descripción del proyecto, link al quickstart y los comandos Slack disponibles
 
 ---
 

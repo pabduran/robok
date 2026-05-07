@@ -1,4 +1,5 @@
 from __future__ import annotations
+from difflib import SequenceMatcher
 from robok.domain.models import (
     EstadoSolicitud,
     EventoTraza,
@@ -7,6 +8,13 @@ from robok.domain.models import (
     Solicitud,
 )
 from robok.domain.ports import StoragePort
+
+
+def _stack_sugerido(invalido: str, aprobados: list[str]) -> str | None:
+    mejor = max(aprobados, key=lambda s: SequenceMatcher(None, invalido, s).ratio(), default=None)
+    if mejor and SequenceMatcher(None, invalido, mejor).ratio() >= 0.7:
+        return mejor
+    return None
 
 
 class ValidatorRole:
@@ -34,14 +42,19 @@ class ValidatorRole:
             s for s in solicitud.stack_declarado
             if not criterios.stack_esta_aprobado(s)
         ]
+        if stacks_invalidos:
+            partes = []
+            for s in stacks_invalidos:
+                sugerencia = _stack_sugerido(s, criterios.stacks_aprobados)
+                parte = s if not sugerencia else f"{s} (¿quisiste decir `{sugerencia}`?)"
+                partes.append(parte)
+            detalle_stack = f"Stacks no aprobados: {', '.join(partes)}"
+        else:
+            detalle_stack = "Todos los stacks aprobados"
         validaciones.append(ResultadoValidacion(
             tipo="stack",
             paso=len(stacks_invalidos) == 0,
-            detalle=(
-                "Todos los stacks aprobados"
-                if not stacks_invalidos
-                else f"Stacks no aprobados: {', '.join(stacks_invalidos)}"
-            ),
+            detalle=detalle_stack,
         ))
 
         # 3. Naming

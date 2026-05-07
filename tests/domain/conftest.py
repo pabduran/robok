@@ -43,6 +43,17 @@ class StoragePortMock(StoragePort):
     def buscar_registros_similares(self, nombre: str) -> list[str]:
         return self.similares
 
+    def listar_solicitudes(self, limite: int = 10, estado_filtro: str | None = None) -> list:
+        result = list(self.solicitudes.values())
+        if estado_filtro:
+            result = [s for s in result if s.estado.value == estado_filtro]
+        return result[:limite]
+
+    def obtener_historial_completo(self, solicitud_id: str) -> tuple:
+        solicitud = self.solicitudes[solicitud_id]
+        eventos = [e for e in self.eventos if e.solicitud_id == solicitud_id]
+        return solicitud, sorted(eventos, key=lambda e: e.timestamp)
+
 
 class NotificationPortMock(NotificationPort):
     def __init__(self):

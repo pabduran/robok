@@ -96,3 +96,45 @@ def test_traza_decision_del_aprobador():
     )
     wf.procesar_solicitud(_solicitud_completa())
     assert any(e.rol == "aprobador" for e in storage.eventos)
+
+
+def test_modificar_regresa_estado_a_borrador():
+    s = _solicitud_completa()
+    wf = _workflow(_decision("modificar", observaciones="Cambiar nombre"))
+    with pytest.raises(SolicitudRequiereModificaciones):
+        wf.procesar_solicitud(s)
+    assert s.estado == EstadoSolicitud.BORRADOR
+
+
+def test_rechazo_cierra_estado_como_rechazada():
+    s = _solicitud_completa()
+    wf = _workflow(_decision("rechazar", observaciones="Duplicado existente"))
+    with pytest.raises(SolicitudRechazada):
+        wf.procesar_solicitud(s)
+    assert s.estado == EstadoSolicitud.RECHAZADA
+
+
+def test_modificar_notifica_solicitante_con_observaciones():
+    notifications = NotificationConDecision(_decision("modificar", observaciones="Falta el área de negocio"))
+    wf = Workflow(
+        llm=LLMPortMock(),
+        storage=StoragePortMock(),
+        notifications=notifications,
+        registration=RegistrationPortMock(),
+    )
+    with pytest.raises(SolicitudRequiereModificaciones):
+        wf.procesar_solicitud(_solicitud_completa())
+    assert any("ajustes" in n["mensaje"].lower() for n in notifications.notificaciones)
+
+
+def test_rechazo_notifica_solicitante_con_motivo():
+    notifications = NotificationConDecision(_decision("rechazar", observaciones="Ya existe APP-payments-core"))
+    wf = Workflow(
+        llm=LLMPortMock(),
+        storage=StoragePortMock(),
+        notifications=notifications,
+        registration=RegistrationPortMock(),
+    )
+    with pytest.raises(SolicitudRechazada):
+        wf.procesar_solicitud(_solicitud_completa())
+    assert any("rechazada" in n["mensaje"].lower() for n in notifications.notificaciones)

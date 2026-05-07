@@ -32,21 +32,17 @@ DATABASE_URL=sqlite:///./robok.db
 REGISTRATION_SYSTEM_URL=stub     # Cambiar por URL real cuando esté disponible
 ```
 
-## 3. Inicializar la base de datos
+## 3. Cargar criterios arquitectónicos
 
-```bash
-uv run python -m robok.infra.storage_adapter --init-db
-```
+Editar los archivos en `robok/criteria/` con los valores reales de la organización:
 
-## 4. Cargar criterios arquitectónicos
+- `robok/criteria/stacks_aprobados.yaml` — tecnologías aceptadas (por categoría)
+- `robok/criteria/convenciones_naming.yaml` — prefijos, longitud máxima, separador
+- `robok/criteria/dominios_negocio.yaml` — áreas de negocio reconocidas
 
-Editar los archivos en `criteria/` con los valores reales de la organización:
+> La base de datos SQLite se inicializa automáticamente al arrancar el bot.
 
-- `criteria/stacks_aprobados.yaml`
-- `criteria/convenciones_naming.yaml`
-- `criteria/dominios_negocio.yaml`
-
-## 5. Correr el bot
+## 4. Correr el bot
 
 ```bash
 uv run python main.py
@@ -55,10 +51,10 @@ uv run python main.py
 El bot arranca en Socket Mode (sin URL pública). Verificar en la consola:
 
 ```
-⚡ Bolt app is running in Socket Mode!
+⚡ ROBOK bot corriendo en Socket Mode
 ```
 
-## 6. Probar el flujo
+## 5. Probar el flujo
 
 En Slack, enviar al bot:
 
@@ -104,6 +100,6 @@ robok/
 ## Notas para el desarrollo
 
 - **Tests de dominio**: `uv run pytest tests/domain/` — no necesitan credenciales, corren en milisegundos
-- **Tests de integración**: `uv run pytest tests/integration/` — necesitan `.env` completo
+- **Tests de integración**: `uv run pytest tests/integration/` — usan SQLite en memoria, no necesitan credenciales
 - **Regla de oro**: `domain/` nunca importa de `infra/`. Si ves un import así, es un bug de arquitectura.
 - **Adapter de registro**: `REGISTRATION_SYSTEM_URL=stub` hace que el executor loguee la acción sin llamar a ningún sistema. El ID generado en modo stub es `STUB-{uuid}`.
