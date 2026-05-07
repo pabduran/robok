@@ -55,8 +55,8 @@
 
 **Purpose**: Validación end-to-end del flujo completo.
 
-- [ ] T010 [P] Ejecutar quickstart.md completo: crear solicitud → llegar a BORRADOR → retomar via `--solicitud-id` (US1) → verificar trazabilidad con `obtener_historial_completo`
-- [ ] T011 [P] Ejecutar quickstart.md completo: crear solicitud → llegar a BORRADOR → retomar via listing (US2) → verificar que el listing muestra ambos tipos de borrador (con y sin feedback)
+- [x] T010 [P] Ejecutar quickstart.md completo: crear solicitud → llegar a BORRADOR → retomar via `--solicitud-id` (US1) → verificar trazabilidad con `obtener_historial_completo`
+- [x] T011 [P] Ejecutar quickstart.md completo: crear solicitud → llegar a BORRADOR → retomar via listing (US2) → verificar que el listing muestra ambos tipos de borrador (con y sin feedback)
 
 ---
 
