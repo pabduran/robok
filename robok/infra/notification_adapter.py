@@ -1,35 +1,202 @@
 from __future__ import annotations
 import logging
+import threading
+from typing import Optional
 
-from robok.domain.models import Propuesta
+from robok.domain.models import Decision, Propuesta
 from robok.domain.ports import NotificationPort
 
 logger = logging.getLogger(__name__)
 
+CAMPOS_INTAKE = [
+    ("tipo",             "¿Qué querés registrar? Ingresá *aplicacion* o *tecnologia*."),
+    ("nombre_propuesto", "¿Cómo se llamaría? (nombre corto, sin espacios, ej: `payments-gateway`)"),
+    ("proposito",        "¿Para qué sirve? Describilo en una o dos oraciones."),
+    ("stack_declarado",  "¿Qué tecnologías principales usará? (separadas por coma, ej: `python, fastapi, postgresql`)"),
+    ("dueno_tecnico",    "¿Quién es el dueño técnico? (nombre o usuario, sin @)"),
+    ("area_negocio",     "¿A qué área de negocio pertenece? (opcional — respondé `ninguna` para omitir)"),
+]
+
 
 class SlackNotificationAdapter(NotificationPort):
-    """Adapter de notificaciones via Slack.
-
-    Implementación completa en US1/US2. Por ahora expone la estructura
-    y el wiring con slack_bolt se completa en main.py.
-    """
-
     def __init__(self, slack_app, approval_channel: str):
         self._app = slack_app
         self._approval_channel = approval_channel
+        # intake: user_id → {solicitud, field_index, channel}
+        self._conversations: dict[str, dict] = {}
+        # aprobación: propuesta_id → {event: Event, decision: Decision | None}
+        self._pending: dict[str, dict] = {}
+        # routing: solicitud_id → channel (para notificar al solicitante)
+        self._routing: dict[str, str] = {}
+
+    # ── Intake conversacional ─────────────────────────────────────────────
+
+    def iniciar_conversacion(self, user_id: str, channel: str) -> tuple:
+        from robok.domain.models import Solicitud
+        sol = Solicitud(solicitante=user_id, canal_origen=f"slack:{channel}")
+        self._conversations[user_id] = {
+            "solicitud": sol,
+            "field_index": 0,
+            "channel": channel,
+        }
+        self._routing[sol.id] = channel
+        _, pregunta = CAMPOS_INTAKE[0]
+        return sol, pregunta
+
+    def tiene_conversacion_activa(self, user_id: str) -> bool:
+        return user_id in self._conversations
+
+    def procesar_mensaje(self, user_id: str, text: str) -> tuple[str, Optional[object]]:
+        """Procesa la respuesta del usuario y avanza el intake.
+
+        Retorna (mensaje_al_usuario, solicitud_completa_o_None).
+        """
+        if user_id not in self._conversations:
+            return "No tengo una solicitud activa para vos. Mencioname con `registrar` para empezar.", None
+
+        conv = self._conversations[user_id]
+        sol = conv["solicitud"]
+        idx = conv["field_index"]
+        campo, _ = CAMPOS_INTAKE[idx]
+        texto = text.strip()
+
+        # Validaciones por campo
+        if campo == "tipo":
+            val = texto.lower()
+            if val not in ("aplicacion", "tecnologia"):
+                return "Ingresá *aplicacion* o *tecnologia*.", None
+            sol.tipo = val
+
+        elif campo == "nombre_propuesto":
+            if not texto:
+                return "El nombre no puede estar vacío.", None
+            sol.nombre_propuesto = texto.lower().replace(" ", "-")
+
+        elif campo == "proposito":
+            if not texto:
+                return "Describí para qué sirve.", None
+            sol.proposito = texto
+
+        elif campo == "stack_declarado":
+            items = [s.strip().lower() for s in texto.split(",") if s.strip()]
+            if not items:
+                return "Ingresá al menos una tecnología.", None
+            sol.stack_declarado = items
+
+        elif campo == "dueno_tecnico":
+            if not texto:
+                return "El dueño técnico es requerido.", None
+            sol.dueno_tecnico = texto.lstrip("@")
+
+        elif campo == "area_negocio":
+            sol.area_negocio = None if texto.lower() in ("ninguna", "no", "none", "-", "") else texto
+            # Último campo — solicitud completa
+            stack_str = ", ".join(sol.stack_declarado)
+            resumen = (
+                f"*Resumen de tu solicitud:*\n"
+                f"• Tipo: {sol.tipo}\n"
+                f"• Nombre: `{sol.nombre_propuesto}`\n"
+                f"• Propósito: {sol.proposito}\n"
+                f"• Stack: {stack_str}\n"
+                f"• Dueño técnico: {sol.dueno_tecnico}\n"
+                f"• Área: {sol.area_negocio or '—'}\n\n"
+                f"_Procesando validación arquitectónica..._ 🔍"
+            )
+            del self._conversations[user_id]
+            return resumen, sol
+
+        # Avanzar al siguiente campo
+        conv["field_index"] = idx + 1
+        _, siguiente_pregunta = CAMPOS_INTAKE[idx + 1]
+        return siguiente_pregunta, None
+
+    # ── NotificationPort ──────────────────────────────────────────────────
 
     def enviar_propuesta_a_arquitecto(self, propuesta: Propuesta) -> None:
-        # Implementación completa en US2 (T022)
-        logger.info(
-            "PLACEHOLDER: enviar propuesta al arquitecto — propuesta_id=%s alertas=%d",
-            propuesta.id,
-            len(propuesta.alertas),
+        val_lines = []
+        for v in propuesta.validaciones:
+            icon = "✅" if v.paso else "⚠️"
+            line = f"{icon} *{v.tipo}*: {v.detalle}"
+            if v.ids_similares:
+                line += f"\n    › similares: `{'`, `'.join(v.ids_similares)}`"
+            val_lines.append(line)
+        val_text = "\n".join(val_lines)
+
+        alerta_header = (
+            ":rotating_light: *Esta propuesta tiene alertas — revisalas antes de decidir.*\n\n"
+            if propuesta.tiene_alertas else ""
         )
 
-    def notificar_solicitante(self, solicitud_id: str, mensaje: str) -> None:
-        # Implementación completa en US2 (T025)
-        logger.info(
-            "PLACEHOLDER: notificar solicitante — solicitud_id=%s msg_len=%d",
-            solicitud_id,
-            len(mensaje),
+        blocks = [
+            {
+                "type": "header",
+                "text": {"type": "plain_text", "text": "🏗️ Nueva solicitud de registro arquitectónico"},
+            },
+            {
+                "type": "section",
+                "fields": [
+                    {"type": "mrkdwn", "text": f"*Nombre normalizado:*\n`{propuesta.nombre_normalizado}`"},
+                    {"type": "mrkdwn", "text": f"*ID propuesta:*\n`{propuesta.id[:8]}...`"},
+                ],
+            },
+            {
+                "type": "section",
+                "text": {"type": "mrkdwn", "text": f"*Validaciones:*\n{alerta_header}{val_text}"},
+            },
+            {"type": "divider"},
+            {
+                "type": "actions",
+                "elements": [
+                    {
+                        "type": "button",
+                        "action_id": "robok_aprobar",
+                        "text": {"type": "plain_text", "text": "✅ Aprobar"},
+                        "style": "primary",
+                        "value": propuesta.id,
+                    },
+                    {
+                        "type": "button",
+                        "action_id": "robok_modificar_modal",
+                        "text": {"type": "plain_text", "text": "✏️ Pedir modificaciones"},
+                        "value": propuesta.id,
+                    },
+                    {
+                        "type": "button",
+                        "action_id": "robok_rechazar_modal",
+                        "text": {"type": "plain_text", "text": "❌ Rechazar"},
+                        "style": "danger",
+                        "value": propuesta.id,
+                    },
+                ],
+            },
+        ]
+
+        self._app.client.chat_postMessage(
+            channel=self._approval_channel,
+            text=f"Nueva solicitud: {propuesta.nombre_normalizado}",
+            blocks=blocks,
         )
+        logger.info("Propuesta enviada al canal de aprobación — propuesta_id=%s", propuesta.id)
+
+    def solicitar_decision(self, propuesta: Propuesta) -> Decision:
+        event = threading.Event()
+        self._pending[propuesta.id] = {"event": event, "decision": None}
+        logger.info("Esperando decisión del arquitecto — propuesta_id=%s", propuesta.id)
+        event.wait()
+        result = self._pending.pop(propuesta.id)
+        return result["decision"]
+
+    def set_decision(self, propuesta_id: str, decision: Decision) -> None:
+        if propuesta_id in self._pending:
+            self._pending[propuesta_id]["decision"] = decision
+            self._pending[propuesta_id]["event"].set()
+            logger.info("Decisión registrada — propuesta_id=%s accion=%s", propuesta_id, decision.accion)
+        else:
+            logger.warning("set_decision: propuesta_id no encontrado — %s", propuesta_id)
+
+    def notificar_solicitante(self, solicitud_id: str, mensaje: str) -> None:
+        channel = self._routing.get(solicitud_id)
+        if channel:
+            self._app.client.chat_postMessage(channel=channel, text=mensaje)
+        else:
+            logger.warning("No se encontró canal para solicitud_id=%s", solicitud_id)
