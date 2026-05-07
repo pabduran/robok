@@ -183,6 +183,14 @@ class SQLiteStorageAdapter(StoragePort):
 
     # --- Historial ---
 
+    def listar_borradores_de_solicitante(self, solicitante_id: str) -> list[Solicitud]:
+        with self._engine.connect() as conn:
+            rows = conn.execute(
+                text("SELECT * FROM solicitudes WHERE solicitante = :s AND estado = 'borrador' ORDER BY creada_en DESC"),
+                {"s": solicitante_id},
+            ).fetchall()
+        return [self._row_to_solicitud(r) for r in rows]
+
     def listar_solicitudes(self, limite: int = 10, estado_filtro: str | None = None) -> list[Solicitud]:
         query = "SELECT * FROM solicitudes"
         params: dict = {}

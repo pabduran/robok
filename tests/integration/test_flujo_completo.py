@@ -42,6 +42,9 @@ class NotificationStub(NotificationPort):
     def notificar_solicitante(self, solicitud_id: str, mensaje: str) -> None:
         self.notificaciones.append({"solicitud_id": solicitud_id, "mensaje": mensaje})
 
+    def solicitar_edicion(self, solicitud, feedback_previo: str) -> dict:
+        return {}
+
 
 @pytest.fixture
 def storage():

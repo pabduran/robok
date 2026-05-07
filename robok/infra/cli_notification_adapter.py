@@ -1,5 +1,5 @@
 from __future__ import annotations
-from robok.domain.models import Decision, Propuesta
+from robok.domain.models import Decision, Propuesta, Solicitud
 from robok.domain.ports import NotificationPort
 
 VERDE = "\033[92m"
@@ -65,3 +65,50 @@ class CLINotificationAdapter(NotificationPort):
 
     def notificar_solicitante(self, solicitud_id: str, mensaje: str) -> None:
         print(f"\n{CYAN}📬 Notificación al solicitante:{RESET} {mensaje}")
+
+    def solicitar_edicion(self, solicitud: Solicitud, feedback_previo: str) -> dict:
+        print(f"\n{NEGRITA}{'─' * 60}{RESET}")
+        print(f"{NEGRITA}{CYAN}  EDITANDO SOLICITUD{RESET}")
+        print(f"{NEGRITA}{'─' * 60}{RESET}")
+        print(f"  ID: {solicitud.id[:8]}...")
+
+        if feedback_previo:
+            print(f"\n{AMARILLO}{NEGRITA}⚠️  Feedback del arquitecto:{RESET}")
+            print(f"  \"{feedback_previo}\"")
+        else:
+            print(f"\n{CYAN}  Sin observaciones del arquitecto.{RESET}")
+
+        print(f"\n  Podés modificar cualquier campo. {NEGRITA}Enter sin texto = sin cambio.{RESET}\n")
+
+        campos_editados: dict = {}
+
+        def pedir(prompt: str, actual, campo: str) -> None:
+            hint = f"[{actual}]" if actual else "[vacío]"
+            valor = input(f"  {prompt} {hint}: ").strip()
+            if valor:
+                campos_editados[campo] = valor
+
+        def pedir_lista(prompt: str, actual: list, campo: str) -> None:
+            hint = f"[{', '.join(actual)}]" if actual else "[vacío]"
+            valor = input(f"  {prompt} (separados por coma) {hint}: ").strip()
+            if valor:
+                campos_editados[campo] = [x.strip() for x in valor.split(",") if x.strip()]
+
+        tipo_actual = solicitud.tipo or ""
+        valor_tipo = input(f"  Tipo [aplicacion/tecnologia] [{tipo_actual}]: ").strip().lower()
+        if valor_tipo and valor_tipo in ("aplicacion", "tecnologia"):
+            campos_editados["tipo"] = valor_tipo
+
+        pedir("Nombre propuesto", solicitud.nombre_propuesto, "nombre_propuesto")
+        pedir("Propósito", solicitud.proposito, "proposito")
+        pedir_lista("Stack tecnológico", solicitud.stack_declarado, "stack_declarado")
+        pedir("Dueño técnico", solicitud.dueno_tecnico, "dueno_tecnico")
+        pedir("Área de negocio (opcional)", solicitud.area_negocio, "area_negocio")
+
+        print(f"\n{NEGRITA}{'─' * 60}{RESET}")
+        confirmacion = input("¿Confirmar edición y re-enviar? [s/n]: ").strip().lower()
+        if confirmacion != "s":
+            print(f"{AMARILLO}Edición cancelada. La solicitud permanece en borrador.{RESET}")
+            return {}
+
+        return campos_editados

@@ -5,6 +5,7 @@ from robok.domain.ports import LLMPort, NotificationPort, RegistrationSystemPort
 from robok.domain.roles.intake import IntakeRole
 from robok.domain.roles.validator import ValidatorRole
 from robok.domain.roles.executor import ExecutorRole
+from robok.domain.roles.editor import EditorRole
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +20,12 @@ class SolicitudRequiereModificaciones(Exception):
     def __init__(self, observaciones: str):
         self.observaciones = observaciones
         super().__init__(f"Requiere modificaciones: {observaciones}")
+
+
+class SolicitudNoRetomable(Exception):
+    def __init__(self, motivo: str):
+        self.motivo = motivo
+        super().__init__(f"Solicitud no retomable: {motivo}")
 
 
 class Workflow:
@@ -42,6 +49,7 @@ class Workflow:
         self._intake = IntakeRole()
         self._validator = ValidatorRole()
         self._executor = ExecutorRole()
+        self._editor = EditorRole()
 
     def procesar_solicitud(self, solicitud: Solicitud) -> str:
         """Corre el flujo completo: intake → validación → gate humano → ejecución.
@@ -134,3 +142,40 @@ class Workflow:
         )
         logger.info("Registro completado — id=%s", id_registrado)
         return id_registrado
+
+    def retomar_solicitud(self, solicitud_id: str, solicitante_id: str) -> str:
+        """Carga un borrador existente, conduce la edición y reinicia el flujo completo.
+
+        Retorna el ID registrado (igual que procesar_solicitud).
+        Lanza SolicitudNoRetomable si la solicitud no está en BORRADOR o no pertenece al solicitante.
+        Lanza SolicitudRechazada o SolicitudRequiereModificaciones según la decisión del arquitecto.
+        """
+        solicitud = self._storage.obtener_solicitud(solicitud_id)
+
+        if solicitud.estado != EstadoSolicitud.BORRADOR:
+            raise SolicitudNoRetomable(
+                f"La solicitud '{solicitud_id}' no está en estado borrador (estado: {solicitud.estado.value})"
+            )
+        if solicitud.solicitante != solicitante_id:
+            raise SolicitudNoRetomable(
+                f"La solicitud '{solicitud_id}' no pertenece al solicitante '{solicitante_id}'"
+            )
+
+        feedback_previo = self._obtener_ultimo_feedback(solicitud_id)
+        campos_editados = self._notifications.solicitar_edicion(solicitud, feedback_previo)
+        solicitud = self._editor.procesar(solicitud, campos_editados, solicitante_id, self._storage)
+
+        logger.info(
+            "Solicitud retomada — solicitud_id=%s solicitante=%s campos_editados=%d",
+            solicitud_id,
+            solicitante_id,
+            len(campos_editados),
+        )
+        return self._ejecutar_flujo(solicitud)
+
+    def _obtener_ultimo_feedback(self, solicitud_id: str) -> str:
+        _, eventos = self._storage.obtener_historial_completo(solicitud_id)
+        for evento in reversed(eventos):
+            if evento.rol == "aprobador" and evento.accion == "decision_modificar":
+                return evento.payload.get("observaciones", "")
+        return ""

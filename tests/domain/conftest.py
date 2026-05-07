@@ -54,11 +54,19 @@ class StoragePortMock(StoragePort):
         eventos = [e for e in self.eventos if e.solicitud_id == solicitud_id]
         return solicitud, sorted(eventos, key=lambda e: e.timestamp)
 
+    def listar_borradores_de_solicitante(self, solicitante_id: str) -> list:
+        from robok.domain.models import EstadoSolicitud
+        return [
+            s for s in self.solicitudes.values()
+            if s.solicitante == solicitante_id and s.estado == EstadoSolicitud.BORRADOR
+        ]
+
 
 class NotificationPortMock(NotificationPort):
     def __init__(self):
         self.propuestas_enviadas: list[Propuesta] = []
         self.notificaciones: list[dict] = []
+        self._campos_edicion_mock: dict = {}
 
     def enviar_propuesta_a_arquitecto(self, propuesta: Propuesta) -> None:
         self.propuestas_enviadas.append(propuesta)
@@ -69,6 +77,12 @@ class NotificationPortMock(NotificationPort):
     def solicitar_decision(self, propuesta: Propuesta):
         from robok.domain.models import Decision
         return Decision(propuesta_id=propuesta.id, accion="aprobar", arquitecto_id="mock-arch")
+
+    def solicitar_edicion(self, solicitud, feedback_previo: str) -> dict:
+        return self._campos_edicion_mock
+
+    def set_edicion_mock(self, campos: dict) -> None:
+        self._campos_edicion_mock = campos
 
 
 class RegistrationPortMock(RegistrationSystemPort):

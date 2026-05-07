@@ -34,6 +34,9 @@ class StoragePort(ABC):
     @abstractmethod
     def obtener_historial_completo(self, solicitud_id: str) -> tuple[Solicitud, list[EventoTraza]]: ...
 
+    @abstractmethod
+    def listar_borradores_de_solicitante(self, solicitante_id: str) -> list[Solicitud]: ...
+
 
 class NotificationPort(ABC):
     """Envío de propuestas al arquitecto aprobador y notificaciones al solicitante."""
@@ -49,6 +52,17 @@ class NotificationPort(ABC):
         """Presenta la propuesta y retorna la Decision del aprobador.
 
         En CLI: bloquea con input(). En Slack: event-driven (implementación diferente).
+        """
+        ...
+
+    @abstractmethod
+    def solicitar_edicion(self, solicitud: Solicitud, feedback_previo: str) -> dict:
+        """Presenta campos actuales + feedback al solicitante y retorna los campos modificados.
+
+        feedback_previo: observaciones del arquitecto del último ciclo, o "" si no hay.
+        Retorna dict con subset de campos de Solicitud que el solicitante modificó.
+        Claves posibles: tipo, nombre_propuesto, proposito, stack_declarado, dueno_tecnico, area_negocio.
+        Campos no modificados NO aparecen en el dict retornado.
         """
         ...
 

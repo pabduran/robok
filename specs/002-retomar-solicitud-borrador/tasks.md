@@ -15,10 +15,10 @@
 
 **⚠️ CRÍTICO**: Completar esta fase antes de iniciar cualquier user story.
 
-- [ ] T001 Añadir `listar_borradores_de_solicitante` a `StoragePort` y `solicitar_edicion` a `NotificationPort` en `robok/domain/ports.py`
-- [ ] T002 Crear `EditorRole` en `robok/domain/roles/editor.py` con: verificación de ownership, aplicación de campos editados, registro de `EventoTraza` con payload antes/después, manejo del caso sin cambios
-- [ ] T003 Añadir `SolicitudNoRetomable` y método `retomar_solicitud(solicitud_id, solicitante_id)` a `robok/domain/workflow.py` — recupera borrador, valida estado y ownership, obtiene feedback del historial, orquesta `solicitar_edicion` → `EditorRole` → `_ejecutar_flujo`
-- [ ] T004 [P] Implementar `solicitar_edicion` en `robok/infra/cli_notification_adapter.py` — muestra feedback del arquitecto si existe, prompt por campo con valor actual entre corchetes, Enter sin texto = sin cambio, retorna dict solo con campos modificados
+- [x] T001 Añadir `listar_borradores_de_solicitante` a `StoragePort` y `solicitar_edicion` a `NotificationPort` en `robok/domain/ports.py`
+- [x] T002 Crear `EditorRole` en `robok/domain/roles/editor.py` con: verificación de ownership, aplicación de campos editados, registro de `EventoTraza` con payload antes/después, manejo del caso sin cambios
+- [x] T003 Añadir `SolicitudNoRetomable` y método `retomar_solicitud(solicitud_id, solicitante_id)` a `robok/domain/workflow.py` — recupera borrador, valida estado y ownership, obtiene feedback del historial, orquesta `solicitar_edicion` → `EditorRole` → `_ejecutar_flujo`
+- [x] T004 [P] Implementar `solicitar_edicion` en `robok/infra/cli_notification_adapter.py` — muestra feedback del arquitecto si existe, prompt por campo con valor actual entre corchetes, Enter sin texto = sin cambio, retorna dict solo con campos modificados
 
 **Checkpoint**: Domain completo — `EditorRole` y `Workflow.retomar_solicitud` son invocables. Tests pueden escribirse.
 
@@ -30,9 +30,9 @@
 
 **Independent Test**: Crear una solicitud → llegar a BORRADOR via "pedir modificaciones" → correr `uv run python run_local.py --retomar --solicitante usuario-local --solicitud-id <uuid>` → editar campos → verificar que el flujo completo corre bajo el mismo `solicitud_id`.
 
-- [ ] T005 [P] [US1] Escribir tests unitarios de `EditorRole` en `tests/domain/test_editor.py`: caso campos modificados (verifica payload antes/después), caso sin cambios (verifica accion=solicitud_sin_cambios), caso ownership incorrecto (verifica excepción)
-- [ ] T006 [P] [US1] Escribir tests de `Workflow.retomar_solicitud` en `tests/domain/test_workflow_retomar.py`: caso BORRADOR válido (verifica que _ejecutar_flujo se llama), caso estado no BORRADOR (verifica SolicitudNoRetomable), caso solicitante no coincide (verifica SolicitudNoRetomable)
-- [ ] T007 [US1] Añadir argparse a `run_local.py` con flags `--retomar`, `--solicitante`, `--solicitud-id`; implementar modo directo que llama `workflow.retomar_solicitud(solicitud_id, solicitante_id)`; actualizar mensaje de `SolicitudRequiereModificaciones` para mostrar el `solicitud_id` prominentemente
+- [x] T005 [P] [US1] Escribir tests unitarios de `EditorRole` en `tests/domain/test_editor.py`: caso campos modificados (verifica payload antes/después), caso sin cambios (verifica accion=solicitud_sin_cambios), caso ownership incorrecto (verifica excepción)
+- [x] T006 [P] [US1] Escribir tests de `Workflow.retomar_solicitud` en `tests/domain/test_workflow_retomar.py`: caso BORRADOR válido (verifica que _ejecutar_flujo se llama), caso estado no BORRADOR (verifica SolicitudNoRetomable), caso solicitante no coincide (verifica SolicitudNoRetomable)
+- [x] T007 [US1] Añadir argparse a `run_local.py` con flags `--retomar`, `--solicitante`, `--solicitud-id`; implementar modo directo que llama `workflow.retomar_solicitud(solicitud_id, solicitante_id)`; actualizar mensaje de `SolicitudRequiereModificaciones` para mostrar el `solicitud_id` prominentemente
 
 **Checkpoint**: US1 funcional — retomar con ID directo funciona end-to-end en CLI.
 
@@ -44,8 +44,8 @@
 
 **Independent Test**: Con uno o más borradores en DB para `usuario-local` → correr `uv run python run_local.py --retomar --solicitante usuario-local` → verificar que aparecen todos los borradores del solicitante (con y sin feedback), elegir uno, completar edición.
 
-- [ ] T008 [US2] Implementar `listar_borradores_de_solicitante` en `robok/infra/storage_adapter.py` — query SQL `WHERE solicitante = :s AND estado = 'borrador' ORDER BY creada_en DESC`, usando `_row_to_solicitud` existente
-- [ ] T009 [US2] Añadir modo listing a `run_local.py` — cuando `--retomar` viene sin `--solicitud-id`: llama `storage.listar_borradores_de_solicitante`, muestra lista numerada con nombre/fecha/feedback (o "Sin observaciones"), el usuario elige número, llama `workflow.retomar_solicitud(solicitud_id_elegido, solicitante_id)`; si lista vacía, muestra mensaje "No tenés solicitudes en borrador" y sugiere `run_local.py` para nueva solicitud
+- [x] T008 [US2] Implementar `listar_borradores_de_solicitante` en `robok/infra/storage_adapter.py` — query SQL `WHERE solicitante = :s AND estado = 'borrador' ORDER BY creada_en DESC`, usando `_row_to_solicitud` existente
+- [x] T009 [US2] Añadir modo listing a `run_local.py` — cuando `--retomar` viene sin `--solicitud-id`: llama `storage.listar_borradores_de_solicitante`, muestra lista numerada con nombre/fecha/feedback (o "Sin observaciones"), el usuario elige número, llama `workflow.retomar_solicitud(solicitud_id_elegido, solicitante_id)`; si lista vacía, muestra mensaje "No tenés solicitudes en borrador" y sugiere `run_local.py` para nueva solicitud
 
 **Checkpoint**: US2 funcional — listing + retomar via número funciona end-to-end en CLI.
 
