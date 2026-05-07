@@ -55,6 +55,7 @@ Un solicitante quiere retomar una solicitud en borrador que recibió feedback ha
 - ¿Qué pasa si el arquitecto pide modificaciones varias veces sobre la misma solicitud? Cada ciclo acumula trazas bajo el mismo `solicitud_id`; el feedback mostrado durante la edición corresponde al último ciclo.
 - ¿Qué pasa si el solicitante abandona el flujo de edición a mitad? La solicitud permanece en BORRADOR sin cambios — la edición no es destructiva hasta que el solicitante confirma.
 - ¿Puede el solicitante retomar una solicitud rechazada? No — solo solicitudes en estado BORRADOR son retomables. Las rechazadas son terminales.
+- ¿Puede el solicitante corregir un borrador que nunca llegó al arquitecto? Sí — cualquier solicitud en BORRADOR es retomable, incluyendo las abandonadas durante intake antes de ser revisadas por el arquitecto.
 - ¿Hay límite de veces que una solicitud puede ser retomada? No en el MVP — el ciclo modificar/retomar puede repetirse.
 
 ---
@@ -64,15 +65,15 @@ Un solicitante quiere retomar una solicitud en borrador que recibió feedback ha
 ### Functional Requirements
 
 - **FR-001**: El sistema DEBE permitir al solicitante acceder al flujo de edición de una solicitud en BORRADOR a través del DM de notificación (botón "✏️ Editar ahora") sin necesidad de iniciar una nueva solicitud.
-- **FR-002**: El sistema DEBE permitir al solicitante listar sus propias solicitudes en estado BORRADOR mediante un comando explícito en el canal.
-- **FR-003**: El sistema DEBE presentar los campos actuales de la solicitud y el feedback del arquitecto como contexto visible durante todo el flujo de edición.
+- **FR-002**: El sistema DEBE permitir al solicitante listar todas sus solicitudes en estado BORRADOR mediante un comando explícito en el canal, independientemente de si tienen o no feedback del arquitecto.
+- **FR-003**: El sistema DEBE presentar los campos actuales de la solicitud durante el flujo de edición. Si existe feedback del arquitecto, debe mostrarse como contexto destacado; si no existe (borrador abandonado en intake), se indica "Sin observaciones del arquitecto".
 - **FR-004**: El sistema DEBE permitir al solicitante modificar cualquier campo de la solicitud durante la edición.
 - **FR-005**: El sistema DEBE registrar, con trazabilidad auditable, exactamente qué campos fueron modificados, con el valor anterior y el nuevo, bajo el mismo `solicitud_id` de la solicitud original.
 - **FR-006**: El sistema DEBE reiniciar el flujo completo de registro (intake → validación → aprobación → ejecución) sobre la solicitud editada, sin crear una solicitud nueva.
-- **FR-007**: El sistema DEBE verificar que el solicitante que intenta editar es el mismo que creó la solicitud, rechazando la operación si no coincide.
+- **FR-007**: El sistema DEBE verificar que el solicitante que intenta editar es el mismo que creó la solicitud, rechazando la operación si no coincide. En CLI, el `solicitante_id` se recibe como argumento explícito; en Slack, proviene del evento de plataforma.
 - **FR-008**: El sistema DEBE verificar que la solicitud está en estado BORRADOR antes de permitir la edición, informando al solicitante si ya no es editable.
 - **FR-009**: El sistema DEBE permitir al solicitante re-enviar su solicitud sin modificar ningún campo, continuando el flujo normalmente.
-- **FR-010**: El sistema DEBE mostrar en el listado de borradores: nombre de la solicitud, fecha de creación, y el feedback del arquitecto que motivó el borrador.
+- **FR-010**: El sistema DEBE mostrar en el listado de borradores: nombre de la solicitud (si existe), fecha de creación, y el feedback del arquitecto si lo hay — o "Sin observaciones del arquitecto" si el borrador no pasó por un ciclo de modificación.
 
 ### Key Entities
 
@@ -94,9 +95,18 @@ Un solicitante quiere retomar una solicitud en borrador que recibió feedback ha
 
 ---
 
+## Clarifications
+
+### Session 2026-05-07
+
+- Q: ¿Cómo se resuelve la identidad del solicitante en el contexto CLI para el check de ownership? → A: El CLI recibe el `solicitante_id` como argumento explícito (ej: `--solicitante pablo`); el sistema confía en ese valor sin verificación adicional. El CLI es solo para pruebas locales del equipo.
+- Q: ¿El comando `@robok editar` muestra todos los borradores del solicitante o solo los que tienen feedback del arquitecto? → A: Muestra todos los borradores del solicitante en estado BORRADOR, incluyendo los abandonados durante intake. Para los que no tienen feedback del arquitecto, se muestra "Sin observaciones del arquitecto". Esto cubre el caso de un solicitante que quiere corregir datos incorrectos antes de que el arquitecto revise.
+
+---
+
 ## Assumptions
 
-- La identidad del solicitante (`solicitante_id`) está disponible en el contexto del canal (Slack user ID, CLI user) de la misma forma que en el flujo de registro actual.
+- La identidad del solicitante (`solicitante_id`) se provee explícitamente como argumento en el CLI (canal de pruebas locales) y viene del evento de plataforma en Slack (canal de producción).
 - El mensaje de notificación de modificación (DM) tiene la capacidad de incluir botones interactivos con la `solicitud_id` como dato adjunto (en Slack: Block Kit con action payload; en CLI: se usa el comando explícito como única entrada).
 - El feedback del arquitecto relevante para mostrar durante la edición es siempre el del último ciclo de modificación (no se acumulan feedbacks de múltiples ciclos en la pantalla de edición).
 - No se construye un sistema de sesiones o locks para la edición concurrente — si dos instancias del mismo solicitante intentan editar a la vez, el último en confirmar gana (el primero puede quedar con datos desactualizados).
