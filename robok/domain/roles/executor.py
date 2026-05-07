@@ -36,6 +36,7 @@ class ExecutorRole:
             raise RegistroFallido(str(exc)) from exc
 
         solicitud.transicionar_a(EstadoSolicitud.COMPLETADA)
+        solicitud.id_registrado = id_registrado
         storage.guardar_solicitud(solicitud)
         storage.registrar_evento(EventoTraza(
             solicitud_id=solicitud.id,

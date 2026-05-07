@@ -29,6 +29,8 @@ class SlackNotificationAdapter(NotificationPort):
         self._pending: dict[str, dict] = {}
         # routing: solicitud_id → channel (para notificar al solicitante)
         self._routing: dict[str, str] = {}
+        # retomar: solicitud_id → {campos_editados: dict}
+        self._retomar_pending: dict[str, dict] = {}
 
     # ── Intake conversacional ─────────────────────────────────────────────
 
@@ -61,10 +63,13 @@ class SlackNotificationAdapter(NotificationPort):
         campo, _ = CAMPOS_INTAKE[idx]
         texto = text.strip()
 
+        logger.debug("procesar_mensaje — user=%s campo=%s idx=%d texto=%r", user_id, campo, idx, texto)
+
         # Validaciones por campo
         if campo == "tipo":
             val = unicodedata.normalize("NFD", texto.lower())
             val = "".join(c for c in val if unicodedata.category(c) != "Mn")
+            logger.debug("procesar_mensaje — tipo normalizado=%r", val)
             if val not in ("aplicacion", "tecnologia"):
                 return "Ingresá *aplicacion* o *tecnologia*.", None
             sol.tipo = val
@@ -252,17 +257,24 @@ class SlackNotificationAdapter(NotificationPort):
     def formatear_detalle_historial(self, solicitud, eventos) -> str:
         """Genera texto plano del detalle de una solicitud para mensaje efímero."""
         ICONOS_ROL = {"intake": "🔵", "validador": "🟡", "aprobador": "🟠", "ejecutor": "🟢", "sistema": "⚪"}
+
         lineas = [
             f"*Solicitud: {solicitud.nombre_propuesto or solicitud.id[:8]}*",
             f"Estado actual: `{solicitud.estado.value}`",
             f"Solicitante: {solicitud.solicitante}  |  Área: {solicitud.area_negocio or '—'}",
-            "",
-            "*Historial de eventos:*",
         ]
+        if solicitud.id_registrado:
+            lineas.append(f"ID registrado: `{solicitud.id_registrado}`")
+        lineas += ["", "*Historial de eventos:*"]
+
         for ev in eventos:
             icono = ICONOS_ROL.get(ev.rol, "•")
             ts = ev.timestamp.strftime("%H:%M:%S")
-            lineas.append(f"{icono} `[{ev.rol}]` *{ev.accion}* — {ts}")
+            linea = f"{icono} `[{ev.rol}]` *{ev.accion}* — {ts}"
+            if ev.accion == "registro_completado" and ev.payload.get("id_registrado"):
+                linea += f"  →  `{ev.payload['id_registrado']}`"
+            lineas.append(linea)
+
         if not eventos:
             lineas.append("_Sin eventos registrados._")
         return "\n".join(lineas)
@@ -275,10 +287,49 @@ class SlackNotificationAdapter(NotificationPort):
             logger.warning("No se encontró canal para solicitud_id=%s", solicitud_id)
 
     def solicitar_edicion(self, solicitud, feedback_previo: str) -> dict:
-        # La edición vía Slack se implementa en feature 003 (retomar desde Slack).
-        # Por ahora el flujo retomar solo está disponible en CLI.
-        raise NotImplementedError("solicitar_edicion no disponible en el canal Slack todavía")
+        # Los campos ya fueron pre-cargados por el modal submit handler antes de
+        # lanzar el thread de retomar_solicitud.
+        pending = self._retomar_pending.pop(solicitud.id, None)
+        if pending is not None:
+            return pending.get("campos_editados", {})
+        logger.warning("solicitar_edicion: sin campos pre-cargados para solicitud_id=%s", solicitud.id)
+        return {}
 
-    def listar_borradores_de_solicitante(self, solicitante_id: str) -> list:
-        # Usado solo por el CLI de pruebas. El canal Slack no expone este listado aún.
-        raise NotImplementedError("listar_borradores_de_solicitante no disponible en Slack todavía")
+    def set_edicion(self, solicitud_id: str, campos_editados: dict) -> None:
+        self._retomar_pending[solicitud_id] = {"campos_editados": campos_editados}
+        logger.info("Edición pre-cargada — solicitud_id=%s campos=%s", solicitud_id, list(campos_editados.keys()))
+
+    def notificar_requiere_modificaciones(self, solicitud, observaciones: str) -> None:
+        channel = self._routing.get(solicitud.id)
+        if not channel:
+            logger.warning("notificar_requiere_modificaciones: sin canal para solicitud_id=%s", solicitud.id)
+            return
+        blocks = [
+            {
+                "type": "section",
+                "text": {
+                    "type": "mrkdwn",
+                    "text": (
+                        f":pencil2: *Tu solicitud `{solicitud.nombre_propuesto}` fue devuelta para modificaciones.*\n\n"
+                        f"*Observaciones del arquitecto:*\n{observaciones}"
+                    ),
+                },
+            },
+            {"type": "divider"},
+            {
+                "type": "actions",
+                "elements": [{
+                    "type": "button",
+                    "action_id": "robok_retomar_modal",
+                    "text": {"type": "plain_text", "text": "✏️ Editar y reenviar"},
+                    "style": "primary",
+                    "value": solicitud.id,
+                }],
+            },
+        ]
+        self._app.client.chat_postMessage(
+            channel=channel,
+            text=f"Tu solicitud requiere modificaciones: {observaciones}",
+            blocks=blocks,
+        )
+        logger.info("Notificación de modificaciones enviada — solicitud_id=%s", solicitud.id)

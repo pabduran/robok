@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS solicitudes (
     solicitante TEXT NOT NULL,
     area_negocio TEXT,
     estado TEXT NOT NULL,
+    id_registrado TEXT,
     canal_origen TEXT,
     creada_en TEXT NOT NULL,
     actualizada_en TEXT NOT NULL
@@ -79,6 +80,11 @@ class SQLiteStorageAdapter(StoragePort):
                 stmt = stmt.strip()
                 if stmt:
                     conn.execute(text(stmt))
+            # Migración: agregar id_registrado si no existe (bases existentes)
+            try:
+                conn.execute(text("ALTER TABLE solicitudes ADD COLUMN id_registrado TEXT"))
+            except Exception:
+                pass  # columna ya existe
             conn.commit()
 
     # --- Solicitudes ---
@@ -93,7 +99,8 @@ class SQLiteStorageAdapter(StoragePort):
                     text("""
                         UPDATE solicitudes SET tipo=:tipo, nombre_propuesto=:nombre,
                         proposito=:proposito, stack_declarado=:stack, dueno_tecnico=:dueno,
-                        area_negocio=:area, estado=:estado, actualizada_en=:updated
+                        area_negocio=:area, estado=:estado, id_registrado=:id_registrado,
+                        actualizada_en=:updated
                         WHERE id=:id
                     """),
                     {
@@ -104,6 +111,7 @@ class SQLiteStorageAdapter(StoragePort):
                         "dueno": solicitud.dueno_tecnico,
                         "area": solicitud.area_negocio,
                         "estado": solicitud.estado.value,
+                        "id_registrado": solicitud.id_registrado,
                         "updated": solicitud.actualizada_en.isoformat(),
                         "id": solicitud.id,
                     },
@@ -113,10 +121,10 @@ class SQLiteStorageAdapter(StoragePort):
                     text("""
                         INSERT INTO solicitudes
                         (id, tipo, nombre_propuesto, proposito, stack_declarado,
-                         dueno_tecnico, solicitante, area_negocio, estado, canal_origen,
-                         creada_en, actualizada_en)
+                         dueno_tecnico, solicitante, area_negocio, estado, id_registrado,
+                         canal_origen, creada_en, actualizada_en)
                         VALUES (:id, :tipo, :nombre, :proposito, :stack, :dueno,
-                                :solicitante, :area, :estado, :canal, :created, :updated)
+                                :solicitante, :area, :estado, :id_registrado, :canal, :created, :updated)
                     """),
                     {
                         "id": solicitud.id,
@@ -128,6 +136,7 @@ class SQLiteStorageAdapter(StoragePort):
                         "solicitante": solicitud.solicitante,
                         "area": solicitud.area_negocio,
                         "estado": solicitud.estado.value,
+                        "id_registrado": solicitud.id_registrado,
                         "canal": solicitud.canal_origen,
                         "created": solicitud.creada_en.isoformat(),
                         "updated": solicitud.actualizada_en.isoformat(),
@@ -234,6 +243,7 @@ class SQLiteStorageAdapter(StoragePort):
             solicitante=row.solicitante,
             area_negocio=row.area_negocio,
             estado=EstadoSolicitud(row.estado),
+            id_registrado=getattr(row, "id_registrado", None),
             canal_origen=row.canal_origen,
             creada_en=datetime.fromisoformat(row.creada_en),
             actualizada_en=datetime.fromisoformat(row.actualizada_en),

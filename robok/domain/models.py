@@ -42,6 +42,7 @@ class Solicitud:
     dueno_tecnico: Optional[str] = None
     area_negocio: Optional[str] = None
     estado: EstadoSolicitud = EstadoSolicitud.BORRADOR
+    id_registrado: Optional[str] = None
     creada_en: datetime = field(default_factory=datetime.utcnow)
     actualizada_en: datetime = field(default_factory=datetime.utcnow)
 
