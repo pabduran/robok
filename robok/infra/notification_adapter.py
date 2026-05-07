@@ -273,3 +273,12 @@ class SlackNotificationAdapter(NotificationPort):
             self._app.client.chat_postMessage(channel=channel, text=mensaje)
         else:
             logger.warning("No se encontró canal para solicitud_id=%s", solicitud_id)
+
+    def solicitar_edicion(self, solicitud, feedback_previo: str) -> dict:
+        # La edición vía Slack se implementa en feature 003 (retomar desde Slack).
+        # Por ahora el flujo retomar solo está disponible en CLI.
+        raise NotImplementedError("solicitar_edicion no disponible en el canal Slack todavía")
+
+    def listar_borradores_de_solicitante(self, solicitante_id: str) -> list:
+        # Usado solo por el CLI de pruebas. El canal Slack no expone este listado aún.
+        raise NotImplementedError("listar_borradores_de_solicitante no disponible en Slack todavía")
