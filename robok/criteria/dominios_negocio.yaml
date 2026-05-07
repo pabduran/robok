@@ -1,0 +1,16 @@
+# Áreas de negocio reconocidas por arquitectura
+dominios:
+  - finanzas
+  - pagos
+  - creditos
+  - inversiones
+  - clientes
+  - onboarding
+  - cumplimiento
+  - seguridad
+  - infraestructura
+  - datos
+  - analitica
+  - integraciones
+  - canales-digitales
+  - operaciones

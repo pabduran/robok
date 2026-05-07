@@ -1,0 +1,42 @@
+# Stacks tecnológicos aprobados por la gerencia de arquitectura
+# Formato: nombre exacto en minúsculas tal como lo declararían los solicitantes
+
+lenguajes:
+  - python
+  - java
+  - kotlin
+  - typescript
+  - javascript
+  - go
+  - rust
+
+frameworks_backend:
+  - fastapi
+  - django
+  - spring-boot
+  - quarkus
+  - express
+  - nestjs
+  - gin
+
+frameworks_frontend:
+  - react
+  - next.js
+  - vue
+  - angular
+
+bases_de_datos:
+  - postgresql
+  - mysql
+  - sqlite
+  - mongodb
+  - redis
+  - elasticsearch
+
+infraestructura:
+  - docker
+  - kubernetes
+  - terraform
+  - aws
+  - gcp
+  - azure
