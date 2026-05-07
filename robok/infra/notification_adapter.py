@@ -1,6 +1,7 @@
 from __future__ import annotations
 import logging
 import threading
+import unicodedata
 from typing import Optional
 
 from robok.domain.models import Decision, Propuesta
@@ -62,7 +63,8 @@ class SlackNotificationAdapter(NotificationPort):
 
         # Validaciones por campo
         if campo == "tipo":
-            val = texto.lower()
+            val = unicodedata.normalize("NFD", texto.lower())
+            val = "".join(c for c in val if unicodedata.category(c) != "Mn")
             if val not in ("aplicacion", "tecnologia"):
                 return "Ingresá *aplicacion* o *tecnologia*.", None
             sol.tipo = val

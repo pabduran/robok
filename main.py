@@ -47,6 +47,7 @@ def _run_workflow(solicitud, workflow: Workflow, notifications: SlackNotificatio
 
 def build_app() -> tuple[App, SQLiteStorageAdapter, SlackNotificationAdapter, Workflow]:
     slack_app = App(token=os.environ["SLACK_BOT_TOKEN"])
+    _bot_user_id = slack_app.client.auth_test()["user_id"]
 
     llm = AnthropicLLMAdapter(api_key=os.environ["ANTHROPIC_API_KEY"])
     storage = SQLiteStorageAdapter(
@@ -101,6 +102,11 @@ def build_app() -> tuple[App, SQLiteStorageAdapter, SlackNotificationAdapter, Wo
 
         # Ignorar mensajes de bots y mensajes sin usuario
         if not user_id or message.get("bot_id"):
+            return
+
+        # Slack dispara app_mention Y message para el mismo @bot mensaje.
+        # El mention ya fue procesado por handle_mention — lo ignoramos aquí.
+        if f"<@{_bot_user_id}>" in text:
             return
 
         if not notifications.tiene_conversacion_activa(user_id):
