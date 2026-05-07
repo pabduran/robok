@@ -68,6 +68,11 @@ def build_app() -> tuple[App, SQLiteStorageAdapter, SlackNotificationAdapter, Wo
         registration=registration,
     )
 
+    # ── Eventos de canal (silenciar warnings de Bolt) ─────────────────────
+    @slack_app.event({"type": "message", "subtype": "channel_name"})
+    def handle_channel_rename(event, logger):
+        logger.debug("Canal renombrado: %s", event.get("name"))
+
     # ── Intake: mencionar al bot con "registrar" ───────────────────────────
     @slack_app.event("app_mention")
     def handle_mention(event, say):
