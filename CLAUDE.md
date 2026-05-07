@@ -53,6 +53,8 @@ Doc completo: `docs/superpowers/specs/2026-05-06-clean-architecture-design.md`
 
 ## Spec-Driven Development
 
+⚠️  Antes de `/speckit-specify`: verificar que la rama actual NO es `main`. Si es `main`, crear rama primero.
+
 Este proyecto usa [spec-kit](https://github.com/github/spec-kit) v0.8.5.
 
 Skills disponibles: `/speckit-constitution`, `/speckit-specify`, `/speckit-clarify`, `/speckit-plan`, `/speckit-tasks`, `/speckit-implement`, `/speckit-analyze`, `/speckit-checklist`
