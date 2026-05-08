@@ -49,6 +49,88 @@ def _validar_campos_modal(campos: dict) -> dict:
     return errores
 
 
+def _modal_nueva_solicitud(channel_id: str) -> dict:
+    return {
+        "type": "modal",
+        "callback_id": "robok_nueva_solicitud_view",
+        "private_metadata": channel_id,
+        "title": {"type": "plain_text", "text": "Nueva solicitud"},
+        "submit": {"type": "plain_text", "text": "Enviar"},
+        "close": {"type": "plain_text", "text": "Cancelar"},
+        "blocks": [
+            {
+                "type": "input",
+                "block_id": "tipo_block",
+                "label": {"type": "plain_text", "text": "Tipo"},
+                "element": {
+                    "type": "static_select",
+                    "action_id": "tipo_input",
+                    "placeholder": {"type": "plain_text", "text": "Seleccioná uno..."},
+                    "options": [
+                        {"text": {"type": "plain_text", "text": "Aplicación"}, "value": "aplicacion"},
+                        {"text": {"type": "plain_text", "text": "Tecnología"}, "value": "tecnologia"},
+                    ],
+                },
+            },
+            {
+                "type": "input",
+                "block_id": "nombre_block",
+                "label": {"type": "plain_text", "text": "Nombre propuesto"},
+                "hint": {"type": "plain_text", "text": "sin espacios, ej: payments-gateway"},
+                "element": {
+                    "type": "plain_text_input",
+                    "action_id": "nombre_input",
+                    "placeholder": {"type": "plain_text", "text": "payments-gateway"},
+                },
+            },
+            {
+                "type": "input",
+                "block_id": "proposito_block",
+                "label": {"type": "plain_text", "text": "Propósito"},
+                "element": {
+                    "type": "plain_text_input",
+                    "action_id": "proposito_input",
+                    "multiline": True,
+                    "placeholder": {"type": "plain_text", "text": "Describí para qué sirve en una o dos oraciones."},
+                },
+            },
+            {
+                "type": "input",
+                "block_id": "stack_block",
+                "label": {"type": "plain_text", "text": "Stack tecnológico"},
+                "hint": {"type": "plain_text", "text": "separados por coma, ej: python, fastapi, postgresql"},
+                "element": {
+                    "type": "plain_text_input",
+                    "action_id": "stack_input",
+                    "placeholder": {"type": "plain_text", "text": "python, fastapi, postgresql"},
+                },
+            },
+            {
+                "type": "input",
+                "block_id": "dueno_block",
+                "label": {"type": "plain_text", "text": "Dueño técnico"},
+                "element": {
+                    "type": "plain_text_input",
+                    "action_id": "dueno_input",
+                    "placeholder": {"type": "plain_text", "text": "nombre o usuario (sin @)"},
+                },
+            },
+            {
+                "type": "input",
+                "block_id": "area_block",
+                "label": {"type": "plain_text", "text": "Área de negocio"},
+                "optional": True,
+                "hint": {"type": "plain_text", "text": "opcional — dejá vacío para omitir"},
+                "element": {
+                    "type": "plain_text_input",
+                    "action_id": "area_input",
+                    "placeholder": {"type": "plain_text", "text": "Pagos, Identidad, Plataforma..."},
+                },
+            },
+        ],
+    }
+
+
 def _modal_editar_solicitud(solicitud) -> dict:
     tipo_label = "Aplicación" if solicitud.tipo == "aplicacion" else "Tecnología"
     tipo_option = {"text": {"type": "plain_text", "text": tipo_label}, "value": solicitud.tipo or "aplicacion"}
@@ -216,15 +298,24 @@ def build_app() -> tuple[App, SQLiteStorageAdapter, SlackNotificationAdapter, Wo
         channel = event["channel"]
 
         if "registrar" in text:
-            if notifications.tiene_conversacion_activa(user_id):
-                say(
-                    text=":information_source: Ya tenés una solicitud activa. Respondé para continuar.",
-                    channel=channel,
-                )
-                return
-            _, pregunta = notifications.iniciar_conversacion(user_id, channel)
             say(
-                text=f"¡Hola! Vamos a registrar un nuevo componente.\n\n{pregunta}",
+                text="¡Hola! Completá el formulario para registrar una nueva aplicación o tecnología.",
+                blocks=[
+                    {
+                        "type": "section",
+                        "text": {
+                            "type": "mrkdwn",
+                            "text": "¡Hola! :wave: Completá el formulario para registrar una nueva aplicación o tecnología.",
+                        },
+                        "accessory": {
+                            "type": "button",
+                            "action_id": "robok_abrir_nueva_solicitud",
+                            "text": {"type": "plain_text", "text": "📝 Iniciar registro"},
+                            "style": "primary",
+                            "value": channel,
+                        },
+                    }
+                ],
                 channel=channel,
             )
         else:
