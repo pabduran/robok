@@ -22,6 +22,33 @@ logger = logging.getLogger(__name__)
 CRITERIA_DIR = str(Path(__file__).parent / "robok" / "criteria")
 
 
+def _parsear_campos_modal(values: dict) -> dict:
+    tipo = values["tipo_block"]["tipo_input"]["selected_option"]["value"]
+    nombre = values["nombre_block"]["nombre_input"]["value"].strip().lower().replace(" ", "-")
+    proposito = values["proposito_block"]["proposito_input"]["value"].strip()
+    stack = [s.strip().lower() for s in values["stack_block"]["stack_input"]["value"].split(",") if s.strip()]
+    dueno = values["dueno_block"]["dueno_input"]["value"].strip().lstrip("@")
+    area_raw = (values["area_block"]["area_input"].get("value") or "").strip()
+    area = None if area_raw.lower() in ("", "ninguna", "no", "none", "-") else area_raw
+    return {
+        "tipo": tipo,
+        "nombre_propuesto": nombre,
+        "proposito": proposito,
+        "stack_declarado": stack,
+        "dueno_tecnico": dueno,
+        "area_negocio": area,
+    }
+
+
+def _validar_campos_modal(campos: dict) -> dict:
+    errores = {}
+    if not campos.get("nombre_propuesto"):
+        errores["nombre_block"] = "El nombre no puede estar vacío."
+    if not campos.get("stack_declarado"):
+        errores["stack_block"] = "Ingresá al menos una tecnología."
+    return errores
+
+
 def _modal_editar_solicitud(solicitud) -> dict:
     tipo_label = "Aplicación" if solicitud.tipo == "aplicacion" else "Tecnología"
     tipo_option = {"text": {"type": "plain_text", "text": tipo_label}, "value": solicitud.tipo or "aplicacion"}
