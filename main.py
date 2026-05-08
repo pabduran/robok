@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 from slack_bolt import App
 from slack_bolt.adapter.socket_mode import SocketModeHandler
 
-from robok.domain.models import Decision
+from robok.domain.models import Decision, Solicitud
 from robok.domain.workflow import Workflow, SolicitudRechazada, SolicitudRequiereModificaciones, SolicitudNoRetomable
 from robok.infra.llm_adapter import AnthropicLLMAdapter
 from robok.infra.notification_adapter import SlackNotificationAdapter
@@ -342,6 +342,38 @@ def build_app() -> tuple[App, SQLiteStorageAdapter, SlackNotificationAdapter, Wo
             trigger_id=body["trigger_id"],
             view=_modal_nueva_solicitud(channel_id=body["channel_id"]),
         )
+
+    # ── Intake: modal submit handler ───────────────────────────────────────
+    @slack_app.view("robok_nueva_solicitud_view")
+    def handle_nueva_solicitud_view(ack, body):
+        values = body["view"]["state"]["values"]
+        channel_id = body["view"]["private_metadata"]
+        user_id = body["user"]["id"]
+
+        campos = _parsear_campos_modal(values)
+        errores = _validar_campos_modal(campos)
+        if errores:
+            ack(response_action="errors", errors=errores)
+            return
+        ack()
+
+        sol = Solicitud(
+            solicitante=user_id,
+            canal_origen=f"slack:{channel_id}",
+            tipo=campos["tipo"],
+            nombre_propuesto=campos["nombre_propuesto"],
+            proposito=campos["proposito"],
+            stack_declarado=campos["stack_declarado"],
+            dueno_tecnico=campos["dueno_tecnico"],
+            area_negocio=campos["area_negocio"],
+        )
+        notifications.set_routing(sol.id, channel_id)
+
+        threading.Thread(
+            target=_run_workflow,
+            args=(sol, workflow, notifications),
+            daemon=True,
+        ).start()
 
     # ── Intake: mensajes directos o en canal durante conversación activa ──
     @slack_app.message()
