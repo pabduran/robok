@@ -200,12 +200,18 @@ class SQLiteStorageAdapter(StoragePort):
             ).fetchall()
         return [self._row_to_solicitud(r) for r in rows]
 
-    def listar_solicitudes(self, limite: int = 10, estado_filtro: str | None = None) -> list[Solicitud]:
+    def listar_solicitudes(self, limite: int = 10, estado_filtro: str | None = None, solicitante_filtro: str | None = None) -> list[Solicitud]:
         query = "SELECT * FROM solicitudes"
+        conditions = []
         params: dict = {}
         if estado_filtro:
-            query += " WHERE estado = :estado"
+            conditions.append("estado = :estado")
             params["estado"] = estado_filtro
+        if solicitante_filtro:
+            conditions.append("solicitante = :solicitante")
+            params["solicitante"] = solicitante_filtro
+        if conditions:
+            query += " WHERE " + " AND ".join(conditions)
         query += " ORDER BY creada_en DESC LIMIT :limite"
         params["limite"] = limite
         with self._engine.connect() as conn:

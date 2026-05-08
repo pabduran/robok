@@ -27,3 +27,8 @@ asyncio_mode = "auto"
 
 [tool.hatch.build.targets.wheel]
 packages = ["robok"]
+
+[dependency-groups]
+dev = [
+    "watchfiles>=1.1.1",
+]

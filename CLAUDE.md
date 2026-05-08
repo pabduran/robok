@@ -45,9 +45,10 @@ Doc completo: `docs/superpowers/specs/2026-05-06-clean-architecture-design.md`
 
 ## Desarrollo local
 
-- Bot: `uv run python main.py` (Socket Mode, requiere `.env` con tokens)
+- Bot (dev): `./dev.sh >> /tmp/robok-bot.log 2>&1 &` — auto-restart al detectar cambios en `robok/` o `main.py`
+- Bot (manual): `uv run python main.py` (Socket Mode, requiere `.env` con tokens)
 - Logs: `tail -f /tmp/robok-bot.log | grep -v "Sending\|Received"` — filtra ruido HTTP de Bolt
-- Restart bot: `kill $(pgrep -f "python3 main.py")` luego `uv run python main.py >> /tmp/robok-bot.log 2>&1 &`
+- Restart bot (manual): `kill $(pgrep -f "python main.py")` luego `uv run python main.py >> /tmp/robok-bot.log 2>&1 &`
 - Tests: `uv run pytest tests/ -q` — deben pasar antes de reiniciar el bot
 - Debug Slack: `logging.basicConfig(level=logging.DEBUG)` en `main.py`
 
