@@ -324,6 +324,25 @@ def build_app() -> tuple[App, SQLiteStorageAdapter, SlackNotificationAdapter, Wo
                 channel=channel,
             )
 
+    # ── Intake: botón "Iniciar registro" (abre modal) ──────────────────────
+    @slack_app.action("robok_abrir_nueva_solicitud")
+    def handle_abrir_nueva_solicitud(ack, body, client):
+        ack()
+        channel_id = body["actions"][0]["value"]
+        client.views_open(
+            trigger_id=body["trigger_id"],
+            view=_modal_nueva_solicitud(channel_id),
+        )
+
+    # ── Intake: slash command /robok-registrar ─────────────────────────────
+    @slack_app.command("/robok-registrar")
+    def handle_registrar_command(ack, body, client):
+        ack()
+        client.views_open(
+            trigger_id=body["trigger_id"],
+            view=_modal_nueva_solicitud(channel_id=body["channel_id"]),
+        )
+
     # ── Intake: mensajes directos o en canal durante conversación activa ──
     @slack_app.message()
     def handle_message(message, say):
