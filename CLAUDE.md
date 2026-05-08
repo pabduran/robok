@@ -52,6 +52,10 @@ Doc completo: `docs/superpowers/specs/2026-05-06-clean-architecture-design.md`
 - Tests: `uv run pytest tests/ -q` — deben pasar antes de reiniciar el bot
 - Debug Slack: `logging.basicConfig(level=logging.DEBUG)` en `main.py`
 
+## Git
+
+- Al hacer merge de un PR: **NO borrar la rama**. Usar `gh pr merge --squash` sin `--delete-branch`.
+
 ## Spec-Driven Development
 
 ⚠️  Antes de `/speckit-specify`: verificar que la rama actual NO es `main`. Si es `main`, crear rama primero.
