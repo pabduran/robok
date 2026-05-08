@@ -27,7 +27,7 @@ def _parsear_campos_modal(values: dict) -> dict:
     nombre = values["nombre_block"]["nombre_input"]["value"].strip().lower().replace(" ", "-")
     proposito = values["proposito_block"]["proposito_input"]["value"].strip()
     stack = [s.strip().lower() for s in values["stack_block"]["stack_input"]["value"].split(",") if s.strip()]
-    dueno = values["dueno_block"]["dueno_input"]["value"].strip().lstrip("@")
+    dueno = values["dueno_block"]["dueno_input"]["value"].strip().removeprefix("@")
     area_raw = (values["area_block"]["area_input"].get("value") or "").strip()
     area = None if area_raw.lower() in ("", "ninguna", "no", "none", "-") else area_raw
     return {
@@ -507,7 +507,7 @@ def build_app() -> tuple[App, SQLiteStorageAdapter, SlackNotificationAdapter, Wo
         nombre = values["nombre_block"]["nombre_input"]["value"].strip().lower().replace(" ", "-")
         proposito = values["proposito_block"]["proposito_input"]["value"].strip()
         stack = [s.strip().lower() for s in values["stack_block"]["stack_input"]["value"].split(",") if s.strip()]
-        dueno = values["dueno_block"]["dueno_input"]["value"].strip().lstrip("@")
+        dueno = values["dueno_block"]["dueno_input"]["value"].strip().removeprefix("@")
         area_raw = (values["area_block"]["area_input"].get("value") or "").strip()
         area = None if area_raw.lower() in ("", "ninguna", "no", "none", "-") else area_raw
 
