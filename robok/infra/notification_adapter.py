@@ -9,113 +9,17 @@ from robok.domain.ports import NotificationPort
 
 logger = logging.getLogger(__name__)
 
-CAMPOS_INTAKE = [
-    ("tipo",             "¿Qué querés registrar? Ingresá *aplicacion* o *tecnologia*."),
-    ("nombre_propuesto", "¿Cómo se llamaría? (nombre corto, sin espacios, ej: `payments-gateway`)"),
-    ("proposito",        "¿Para qué sirve? Describilo en una o dos oraciones."),
-    ("stack_declarado",  "¿Qué tecnologías principales usará? (separadas por coma, ej: `python, fastapi, postgresql`)"),
-    ("dueno_tecnico",    "¿Quién es el dueño técnico? (nombre o usuario, sin @)"),
-    ("area_negocio",     "¿A qué área de negocio pertenece? (opcional — respondé `ninguna` para omitir)"),
-]
-
 
 class SlackNotificationAdapter(NotificationPort):
     def __init__(self, slack_app, approval_channel: str):
         self._app = slack_app
         self._approval_channel = approval_channel
-        # intake: user_id → {solicitud, field_index, channel}
-        self._conversations: dict[str, dict] = {}
         # aprobación: propuesta_id → {event: Event, decision: Decision | None}
         self._pending: dict[str, dict] = {}
         # routing: solicitud_id → channel (para notificar al solicitante)
         self._routing: dict[str, str] = {}
         # retomar: solicitud_id → {campos_editados: dict}
         self._retomar_pending: dict[str, dict] = {}
-
-    # ── Intake conversacional ─────────────────────────────────────────────
-
-    def iniciar_conversacion(self, user_id: str, channel: str) -> tuple:
-        from robok.domain.models import Solicitud
-        sol = Solicitud(solicitante=user_id, canal_origen=f"slack:{channel}")
-        self._conversations[user_id] = {
-            "solicitud": sol,
-            "field_index": 0,
-            "channel": channel,
-        }
-        self._routing[sol.id] = channel
-        _, pregunta = CAMPOS_INTAKE[0]
-        return sol, pregunta
-
-    def tiene_conversacion_activa(self, user_id: str) -> bool:
-        return user_id in self._conversations
-
-    def procesar_mensaje(self, user_id: str, text: str) -> tuple[str, Optional[object]]:
-        """Procesa la respuesta del usuario y avanza el intake.
-
-        Retorna (mensaje_al_usuario, solicitud_completa_o_None).
-        """
-        if user_id not in self._conversations:
-            return "No tengo una solicitud activa para vos. Mencioname con `registrar` para empezar.", None
-
-        conv = self._conversations[user_id]
-        sol = conv["solicitud"]
-        idx = conv["field_index"]
-        campo, _ = CAMPOS_INTAKE[idx]
-        texto = text.strip()
-
-        logger.debug("procesar_mensaje — user=%s campo=%s idx=%d texto=%r", user_id, campo, idx, texto)
-
-        # Validaciones por campo
-        if campo == "tipo":
-            val = unicodedata.normalize("NFD", texto.lower())
-            val = "".join(c for c in val if unicodedata.category(c) != "Mn")
-            logger.debug("procesar_mensaje — tipo normalizado=%r", val)
-            if val not in ("aplicacion", "tecnologia"):
-                return "Ingresá *aplicacion* o *tecnologia*.", None
-            sol.tipo = val
-
-        elif campo == "nombre_propuesto":
-            if not texto:
-                return "El nombre no puede estar vacío.", None
-            sol.nombre_propuesto = texto.lower().replace(" ", "-")
-
-        elif campo == "proposito":
-            if not texto:
-                return "Describí para qué sirve.", None
-            sol.proposito = texto
-
-        elif campo == "stack_declarado":
-            items = [s.strip().lower() for s in texto.split(",") if s.strip()]
-            if not items:
-                return "Ingresá al menos una tecnología.", None
-            sol.stack_declarado = items
-
-        elif campo == "dueno_tecnico":
-            if not texto:
-                return "El dueño técnico es requerido.", None
-            sol.dueno_tecnico = texto.lstrip("@")
-
-        elif campo == "area_negocio":
-            sol.area_negocio = None if texto.lower() in ("ninguna", "no", "none", "-", "") else texto
-            # Último campo — solicitud completa
-            stack_str = ", ".join(sol.stack_declarado)
-            resumen = (
-                f"*Resumen de tu solicitud:*\n"
-                f"• Tipo: {sol.tipo}\n"
-                f"• Nombre: `{sol.nombre_propuesto}`\n"
-                f"• Propósito: {sol.proposito}\n"
-                f"• Stack: {stack_str}\n"
-                f"• Dueño técnico: {sol.dueno_tecnico}\n"
-                f"• Área: {sol.area_negocio or '—'}\n\n"
-                f"_Procesando validación arquitectónica..._ 🔍"
-            )
-            del self._conversations[user_id]
-            return resumen, sol
-
-        # Avanzar al siguiente campo
-        conv["field_index"] = idx + 1
-        _, siguiente_pregunta = CAMPOS_INTAKE[idx + 1]
-        return siguiente_pregunta, None
 
     # ── NotificationPort ──────────────────────────────────────────────────
 
@@ -278,6 +182,9 @@ class SlackNotificationAdapter(NotificationPort):
         if not eventos:
             lineas.append("_Sin eventos registrados._")
         return "\n".join(lineas)
+
+    def set_routing(self, solicitud_id: str, channel: str) -> None:
+        self._routing[solicitud_id] = channel
 
     def notificar_solicitante(self, solicitud_id: str, mensaje: str) -> None:
         channel = self._routing.get(solicitud_id)
