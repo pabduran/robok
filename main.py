@@ -375,96 +375,54 @@ def build_app() -> tuple[App, SQLiteStorageAdapter, SlackNotificationAdapter, Wo
             daemon=True,
         ).start()
 
-    # ── Intake: mensajes directos o en canal durante conversación activa ──
+    # ── Intake: mensajes directos DM-only (retomar y help) ──────────────────
     @slack_app.message()
     def handle_message(message, say):
         user_id = message.get("user")
         channel = message.get("channel")
         text = message.get("text", "")
-        subtype = message.get("subtype")
         channel_type = message.get("channel_type", "")
 
-        logger.debug(
-            "handle_message — user=%s channel=%s channel_type=%s subtype=%s bot_id=%s text=%r",
-            user_id, channel, channel_type, subtype, message.get("bot_id"), text,
-        )
-
-        # Ignorar mensajes de bots y mensajes sin usuario
         if not user_id or message.get("bot_id"):
-            logger.debug("handle_message — ignorado (sin user o es bot)")
             return
 
         is_dm = channel_type == "im"
         mentions_bot = f"<@{_bot_user_id}>" in text
 
-        # En DMs, app_mention NO se dispara — las menciones llegan como message.im.
-        # Las manejamos aquí con la misma lógica que handle_mention.
-        if is_dm and mentions_bot:
-            logger.debug("handle_message — DM con mención al bot, procesando como mention")
-            if "registrar" in text.lower():
-                if notifications.tiene_conversacion_activa(user_id):
-                    say(text=":information_source: Ya tenés una solicitud activa. Respondé para continuar.")
-                    return
-                _, pregunta = notifications.iniciar_conversacion(user_id, channel)
-                say(text=f"¡Hola! Vamos a registrar un nuevo componente.\n\n{pregunta}")
-            else:
-                say(text="Hola :wave: Escribí *registrar* para iniciar el registro de una aplicación o tecnología.")
-            return
-
-        # En canales, app_mention Y message se disparan para el mismo evento.
-        # handle_mention ya lo procesó — lo ignoramos aquí.
+        # En canales, app_mention ya manejó la mención — ignorar acá
         if not is_dm and mentions_bot:
-            logger.debug("handle_message — ignorado (canal + mención al bot, ya manejado por handle_mention)")
             return
 
-        tiene_conv = notifications.tiene_conversacion_activa(user_id)
-        logger.debug("handle_message — tiene_conversacion_activa(%s)=%s", user_id, tiene_conv)
-
-        if not tiene_conv:
-            if is_dm and "registrar" in text.lower():
-                logger.debug("handle_message — DM con 'registrar', iniciando conversación")
-                _, pregunta = notifications.iniciar_conversacion(user_id, channel)
-                say(text=f"¡Hola! Vamos a registrar un nuevo componente.\n\n{pregunta}")
-            elif is_dm and "retomar" in text.lower():
-                borradores = storage.listar_borradores_de_solicitante(user_id)
-                if not borradores:
-                    say(text=":memo: No tenés solicitudes en borrador para retomar.")
-                else:
-                    blocks = [{"type": "section", "text": {"type": "mrkdwn", "text": "*Tus solicitudes en borrador:*"}}]
-                    for sol in borradores:
-                        fecha = sol.creada_en.strftime("%Y-%m-%d")
-                        blocks.append({
-                            "type": "section",
-                            "text": {"type": "mrkdwn", "text": f"*{sol.nombre_propuesto or sol.id[:8]}*\n_{fecha}_"},
-                            "accessory": {
-                                "type": "button",
-                                "action_id": "robok_retomar_modal",
-                                "text": {"type": "plain_text", "text": "✏️ Editar"},
-                                "value": sol.id,
-                            },
-                        })
-                    say(blocks=blocks, text="Tus solicitudes en borrador")
-            elif is_dm:
-                say(text="Hola :wave: Escribí *registrar* para iniciar un nuevo registro, o *retomar* para editar uno en borrador.")
+        if not is_dm:
             return
 
-        logger.debug("handle_message — procesando mensaje de %s: %r", user_id, text)
-        try:
-            respuesta, solicitud_completa = notifications.procesar_mensaje(user_id, text)
-            logger.debug("handle_message — respuesta=%r solicitud_completa=%s", respuesta, solicitud_completa is not None)
-            say(text=respuesta, channel=channel)
-            logger.debug("handle_message — say() enviado a channel=%s", channel)
-        except Exception:
-            logger.exception("handle_message — error procesando mensaje de %s", user_id)
+        # En DMs con mención: derivar al slash command (no hay trigger_id para abrir modal)
+        if mentions_bot:
+            say(text="Usá `/robok-registrar` para iniciar un nuevo registro, o escribí *retomar* para editar uno en borrador.")
             return
 
-        if solicitud_completa is not None:
-            # Lanzar workflow en background para no bloquear el handler
-            threading.Thread(
-                target=_run_workflow,
-                args=(solicitud_completa, workflow, notifications),
-                daemon=True,
-            ).start()
+        # DMs sin mención: retomar borrador
+        if "retomar" in text.lower():
+            borradores = storage.listar_borradores_de_solicitante(user_id)
+            if not borradores:
+                say(text=":memo: No tenés solicitudes en borrador para retomar.")
+            else:
+                blocks = [{"type": "section", "text": {"type": "mrkdwn", "text": "*Tus solicitudes en borrador:*"}}]
+                for sol in borradores:
+                    fecha = sol.creada_en.strftime("%Y-%m-%d")
+                    blocks.append({
+                        "type": "section",
+                        "text": {"type": "mrkdwn", "text": f"*{sol.nombre_propuesto or sol.id[:8]}*\n_{fecha}_"},
+                        "accessory": {
+                            "type": "button",
+                            "action_id": "robok_retomar_modal",
+                            "text": {"type": "plain_text", "text": "✏️ Editar"},
+                            "value": sol.id,
+                        },
+                    })
+                say(blocks=blocks, text="Tus solicitudes en borrador")
+        else:
+            say(text="Hola :wave: Usá `/robok-registrar` para iniciar un nuevo registro, o escribí *retomar* para editar uno en borrador.")
 
     # ── Historial: slash command ───────────────────────────────────────────
     @slack_app.command("/robok-historial")
