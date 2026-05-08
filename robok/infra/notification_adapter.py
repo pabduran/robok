@@ -1,8 +1,6 @@
 from __future__ import annotations
 import logging
 import threading
-import unicodedata
-from typing import Optional
 
 from robok.domain.models import Decision, Propuesta
 from robok.domain.ports import NotificationPort
