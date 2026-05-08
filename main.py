@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 from slack_bolt import App
 from slack_bolt.adapter.socket_mode import SocketModeHandler
 
-from robok.domain.models import Decision
+from robok.domain.models import Decision, Solicitud
 from robok.domain.workflow import Workflow, SolicitudRechazada, SolicitudRequiereModificaciones, SolicitudNoRetomable
 from robok.infra.llm_adapter import AnthropicLLMAdapter
 from robok.infra.notification_adapter import SlackNotificationAdapter
@@ -20,6 +20,115 @@ logging.basicConfig(level=logging.DEBUG, format="%(asctime)s %(levelname)s %(nam
 logger = logging.getLogger(__name__)
 
 CRITERIA_DIR = str(Path(__file__).parent / "robok" / "criteria")
+
+
+def _parsear_campos_modal(values: dict) -> dict:
+    tipo = values["tipo_block"]["tipo_input"]["selected_option"]["value"]
+    nombre = values["nombre_block"]["nombre_input"]["value"].strip().lower().replace(" ", "-")
+    proposito = values["proposito_block"]["proposito_input"]["value"].strip()
+    stack = [s.strip().lower() for s in values["stack_block"]["stack_input"]["value"].split(",") if s.strip()]
+    dueno = values["dueno_block"]["dueno_input"]["value"].strip().removeprefix("@")
+    area_raw = (values["area_block"]["area_input"].get("value") or "").strip()
+    area = None if area_raw.lower() in ("", "ninguna", "no", "none", "-") else area_raw
+    return {
+        "tipo": tipo,
+        "nombre_propuesto": nombre,
+        "proposito": proposito,
+        "stack_declarado": stack,
+        "dueno_tecnico": dueno,
+        "area_negocio": area,
+    }
+
+
+def _validar_campos_modal(campos: dict) -> dict:
+    errores = {}
+    if not campos.get("nombre_propuesto"):
+        errores["nombre_block"] = "El nombre no puede estar vacío."
+    if not campos.get("stack_declarado"):
+        errores["stack_block"] = "Ingresá al menos una tecnología."
+    return errores
+
+
+def _modal_nueva_solicitud(channel_id: str) -> dict:
+    return {
+        "type": "modal",
+        "callback_id": "robok_nueva_solicitud_view",
+        "private_metadata": channel_id,
+        "title": {"type": "plain_text", "text": "Nueva solicitud"},
+        "submit": {"type": "plain_text", "text": "Enviar"},
+        "close": {"type": "plain_text", "text": "Cancelar"},
+        "blocks": [
+            {
+                "type": "input",
+                "block_id": "tipo_block",
+                "label": {"type": "plain_text", "text": "Tipo"},
+                "element": {
+                    "type": "static_select",
+                    "action_id": "tipo_input",
+                    "placeholder": {"type": "plain_text", "text": "Seleccioná uno..."},
+                    "options": [
+                        {"text": {"type": "plain_text", "text": "Aplicación"}, "value": "aplicacion"},
+                        {"text": {"type": "plain_text", "text": "Tecnología"}, "value": "tecnologia"},
+                    ],
+                },
+            },
+            {
+                "type": "input",
+                "block_id": "nombre_block",
+                "label": {"type": "plain_text", "text": "Nombre propuesto"},
+                "hint": {"type": "plain_text", "text": "sin espacios, ej: payments-gateway"},
+                "element": {
+                    "type": "plain_text_input",
+                    "action_id": "nombre_input",
+                    "placeholder": {"type": "plain_text", "text": "payments-gateway"},
+                },
+            },
+            {
+                "type": "input",
+                "block_id": "proposito_block",
+                "label": {"type": "plain_text", "text": "Propósito"},
+                "element": {
+                    "type": "plain_text_input",
+                    "action_id": "proposito_input",
+                    "multiline": True,
+                    "placeholder": {"type": "plain_text", "text": "Describí para qué sirve en una o dos oraciones."},
+                },
+            },
+            {
+                "type": "input",
+                "block_id": "stack_block",
+                "label": {"type": "plain_text", "text": "Stack tecnológico"},
+                "hint": {"type": "plain_text", "text": "separados por coma, ej: python, fastapi, postgresql"},
+                "element": {
+                    "type": "plain_text_input",
+                    "action_id": "stack_input",
+                    "placeholder": {"type": "plain_text", "text": "python, fastapi, postgresql"},
+                },
+            },
+            {
+                "type": "input",
+                "block_id": "dueno_block",
+                "label": {"type": "plain_text", "text": "Dueño técnico"},
+                "element": {
+                    "type": "plain_text_input",
+                    "action_id": "dueno_input",
+                    "placeholder": {"type": "plain_text", "text": "nombre o usuario (sin @)"},
+                },
+            },
+            {
+                "type": "input",
+                "block_id": "area_block",
+                "label": {"type": "plain_text", "text": "Área de negocio"},
+                "optional": True,
+                "hint": {"type": "plain_text", "text": "opcional — dejá vacío para omitir"},
+                "element": {
+                    "type": "plain_text_input",
+                    "action_id": "area_input",
+                    "placeholder": {"type": "plain_text", "text": "Pagos, Identidad, Plataforma..."},
+                },
+            },
+        ],
+    }
 
 
 def _modal_editar_solicitud(solicitud) -> dict:
@@ -141,7 +250,6 @@ def _run_retomar(solicitud_id: str, user_id: str, workflow: Workflow, notificati
         notifications.notificar_solicitante(solicitud_id, f":x: Tu solicitud fue *rechazada*.\n\nMotivo: {e.motivo}")
     except SolicitudRequiereModificaciones as e:
         try:
-            from robok.infra.storage_adapter import SQLiteStorageAdapter as _SA
             # solicitud actualizada desde storage para tener los datos frescos
             notifications.notificar_requiere_modificaciones(
                 workflow._storage.obtener_solicitud(solicitud_id), e.observaciones
@@ -189,15 +297,24 @@ def build_app() -> tuple[App, SQLiteStorageAdapter, SlackNotificationAdapter, Wo
         channel = event["channel"]
 
         if "registrar" in text:
-            if notifications.tiene_conversacion_activa(user_id):
-                say(
-                    text=":information_source: Ya tenés una solicitud activa. Respondé para continuar.",
-                    channel=channel,
-                )
-                return
-            _, pregunta = notifications.iniciar_conversacion(user_id, channel)
             say(
-                text=f"¡Hola! Vamos a registrar un nuevo componente.\n\n{pregunta}",
+                text="¡Hola! Completá el formulario para registrar una nueva aplicación o tecnología.",
+                blocks=[
+                    {
+                        "type": "section",
+                        "text": {
+                            "type": "mrkdwn",
+                            "text": "¡Hola! :wave: Completá el formulario para registrar una nueva aplicación o tecnología.",
+                        },
+                        "accessory": {
+                            "type": "button",
+                            "action_id": "robok_abrir_nueva_solicitud",
+                            "text": {"type": "plain_text", "text": "📝 Iniciar registro"},
+                            "style": "primary",
+                            "value": channel,
+                        },
+                    }
+                ],
                 channel=channel,
             )
         else:
@@ -206,96 +323,105 @@ def build_app() -> tuple[App, SQLiteStorageAdapter, SlackNotificationAdapter, Wo
                 channel=channel,
             )
 
-    # ── Intake: mensajes directos o en canal durante conversación activa ──
+    # ── Intake: botón "Iniciar registro" (abre modal) ──────────────────────
+    @slack_app.action("robok_abrir_nueva_solicitud")
+    def handle_abrir_nueva_solicitud(ack, body, client):
+        ack()
+        channel_id = body["actions"][0]["value"]
+        client.views_open(
+            trigger_id=body["trigger_id"],
+            view=_modal_nueva_solicitud(channel_id),
+        )
+
+    # ── Intake: slash command /robok-registrar ─────────────────────────────
+    @slack_app.command("/robok-registrar")
+    def handle_registrar_command(ack, body, client):
+        ack()
+        client.views_open(
+            trigger_id=body["trigger_id"],
+            view=_modal_nueva_solicitud(channel_id=body["channel_id"]),
+        )
+
+    # ── Intake: modal submit handler ───────────────────────────────────────
+    @slack_app.view("robok_nueva_solicitud_view")
+    def handle_nueva_solicitud_view(ack, body):
+        values = body["view"]["state"]["values"]
+        channel_id = body["view"]["private_metadata"]
+        user_id = body["user"]["id"]
+
+        campos = _parsear_campos_modal(values)
+        errores = _validar_campos_modal(campos)
+        if errores:
+            ack(response_action="errors", errors=errores)
+            return
+        ack()
+
+        sol = Solicitud(
+            solicitante=user_id,
+            canal_origen=f"slack:{channel_id}",
+            tipo=campos["tipo"],
+            nombre_propuesto=campos["nombre_propuesto"],
+            proposito=campos["proposito"],
+            stack_declarado=campos["stack_declarado"],
+            dueno_tecnico=campos["dueno_tecnico"],
+            area_negocio=campos["area_negocio"],
+        )
+        notifications.set_routing(sol.id, channel_id)
+
+        threading.Thread(
+            target=_run_workflow,
+            args=(sol, workflow, notifications),
+            daemon=True,
+        ).start()
+
+    # ── Intake: mensajes directos DM-only (retomar y help) ──────────────────
     @slack_app.message()
     def handle_message(message, say):
         user_id = message.get("user")
         channel = message.get("channel")
         text = message.get("text", "")
-        subtype = message.get("subtype")
         channel_type = message.get("channel_type", "")
 
-        logger.debug(
-            "handle_message — user=%s channel=%s channel_type=%s subtype=%s bot_id=%s text=%r",
-            user_id, channel, channel_type, subtype, message.get("bot_id"), text,
-        )
-
-        # Ignorar mensajes de bots y mensajes sin usuario
         if not user_id or message.get("bot_id"):
-            logger.debug("handle_message — ignorado (sin user o es bot)")
             return
 
         is_dm = channel_type == "im"
         mentions_bot = f"<@{_bot_user_id}>" in text
 
-        # En DMs, app_mention NO se dispara — las menciones llegan como message.im.
-        # Las manejamos aquí con la misma lógica que handle_mention.
-        if is_dm and mentions_bot:
-            logger.debug("handle_message — DM con mención al bot, procesando como mention")
-            if "registrar" in text.lower():
-                if notifications.tiene_conversacion_activa(user_id):
-                    say(text=":information_source: Ya tenés una solicitud activa. Respondé para continuar.")
-                    return
-                _, pregunta = notifications.iniciar_conversacion(user_id, channel)
-                say(text=f"¡Hola! Vamos a registrar un nuevo componente.\n\n{pregunta}")
-            else:
-                say(text="Hola :wave: Escribí *registrar* para iniciar el registro de una aplicación o tecnología.")
-            return
-
-        # En canales, app_mention Y message se disparan para el mismo evento.
-        # handle_mention ya lo procesó — lo ignoramos aquí.
+        # En canales, app_mention ya manejó la mención — ignorar acá
         if not is_dm and mentions_bot:
-            logger.debug("handle_message — ignorado (canal + mención al bot, ya manejado por handle_mention)")
             return
 
-        tiene_conv = notifications.tiene_conversacion_activa(user_id)
-        logger.debug("handle_message — tiene_conversacion_activa(%s)=%s", user_id, tiene_conv)
-
-        if not tiene_conv:
-            if is_dm and "registrar" in text.lower():
-                logger.debug("handle_message — DM con 'registrar', iniciando conversación")
-                _, pregunta = notifications.iniciar_conversacion(user_id, channel)
-                say(text=f"¡Hola! Vamos a registrar un nuevo componente.\n\n{pregunta}")
-            elif is_dm and "retomar" in text.lower():
-                borradores = storage.listar_borradores_de_solicitante(user_id)
-                if not borradores:
-                    say(text=":memo: No tenés solicitudes en borrador para retomar.")
-                else:
-                    blocks = [{"type": "section", "text": {"type": "mrkdwn", "text": "*Tus solicitudes en borrador:*"}}]
-                    for sol in borradores:
-                        fecha = sol.creada_en.strftime("%Y-%m-%d")
-                        blocks.append({
-                            "type": "section",
-                            "text": {"type": "mrkdwn", "text": f"*{sol.nombre_propuesto or sol.id[:8]}*\n_{fecha}_"},
-                            "accessory": {
-                                "type": "button",
-                                "action_id": "robok_retomar_modal",
-                                "text": {"type": "plain_text", "text": "✏️ Editar"},
-                                "value": sol.id,
-                            },
-                        })
-                    say(blocks=blocks, text="Tus solicitudes en borrador")
-            elif is_dm:
-                say(text="Hola :wave: Escribí *registrar* para iniciar un nuevo registro, o *retomar* para editar uno en borrador.")
+        if not is_dm:
             return
 
-        logger.debug("handle_message — procesando mensaje de %s: %r", user_id, text)
-        try:
-            respuesta, solicitud_completa = notifications.procesar_mensaje(user_id, text)
-            logger.debug("handle_message — respuesta=%r solicitud_completa=%s", respuesta, solicitud_completa is not None)
-            say(text=respuesta, channel=channel)
-            logger.debug("handle_message — say() enviado a channel=%s", channel)
-        except Exception:
-            logger.exception("handle_message — error procesando mensaje de %s", user_id)
+        # En DMs con mención: derivar al slash command (no hay trigger_id para abrir modal)
+        if mentions_bot:
+            say(text="Usá `/robok-registrar` para iniciar un nuevo registro, o escribí *retomar* para editar uno en borrador.")
             return
 
-        if solicitud_completa is not None:
-            # Lanzar workflow en background para no bloquear el handler
-            threading.Thread(
-                target=_run_workflow,
-                args=(solicitud_completa, workflow, notifications),
-                daemon=True,
-            ).start()
+        # DMs sin mención: retomar borrador
+        if "retomar" in text.lower():
+            borradores = storage.listar_borradores_de_solicitante(user_id)
+            if not borradores:
+                say(text=":memo: No tenés solicitudes en borrador para retomar.")
+            else:
+                blocks = [{"type": "section", "text": {"type": "mrkdwn", "text": "*Tus solicitudes en borrador:*"}}]
+                for sol in borradores:
+                    fecha = sol.creada_en.strftime("%Y-%m-%d")
+                    blocks.append({
+                        "type": "section",
+                        "text": {"type": "mrkdwn", "text": f"*{sol.nombre_propuesto or sol.id[:8]}*\n_{fecha}_"},
+                        "accessory": {
+                            "type": "button",
+                            "action_id": "robok_retomar_modal",
+                            "text": {"type": "plain_text", "text": "✏️ Editar"},
+                            "value": sol.id,
+                        },
+                    })
+                say(blocks=blocks, text="Tus solicitudes en borrador")
+        else:
+            say(text="Hola :wave: Usá `/robok-registrar` para iniciar un nuevo registro, o escribí *retomar* para editar uno en borrador.")
 
     # ── Historial: slash command ───────────────────────────────────────────
     @slack_app.command("/robok-historial")
@@ -303,7 +429,8 @@ def build_app() -> tuple[App, SQLiteStorageAdapter, SlackNotificationAdapter, Wo
         ack()
         texto = command.get("text", "").strip()
         estado_filtro = texto if texto else None
-        solicitudes = storage.listar_solicitudes(limite=10, estado_filtro=estado_filtro)
+        user_id = command["user_id"]
+        solicitudes = storage.listar_solicitudes(limite=10, estado_filtro=estado_filtro, solicitante_filtro=user_id)
         blocks = notifications.formatear_listado_solicitudes(solicitudes)
         respond(blocks=blocks, text="Historial de solicitudes ROBOK", response_type="ephemeral")
 
@@ -466,6 +593,7 @@ def build_app() -> tuple[App, SQLiteStorageAdapter, SlackNotificationAdapter, Wo
         except KeyError:
             logger.error("retomar_modal: solicitud no encontrada — %s", solicitud_id)
             return
+        notifications.set_routing(solicitud.id, body["channel"]["id"])
         client.views_open(trigger_id=body["trigger_id"], view=_modal_editar_solicitud(solicitud))
 
     # ── Retomar: submit del modal de edición ──────────────────────────────
@@ -476,22 +604,7 @@ def build_app() -> tuple[App, SQLiteStorageAdapter, SlackNotificationAdapter, Wo
         user_id = body["user"]["id"]
         values = body["view"]["state"]["values"]
 
-        tipo = values["tipo_block"]["tipo_input"]["selected_option"]["value"]
-        nombre = values["nombre_block"]["nombre_input"]["value"].strip().lower().replace(" ", "-")
-        proposito = values["proposito_block"]["proposito_input"]["value"].strip()
-        stack = [s.strip().lower() for s in values["stack_block"]["stack_input"]["value"].split(",") if s.strip()]
-        dueno = values["dueno_block"]["dueno_input"]["value"].strip().lstrip("@")
-        area_raw = (values["area_block"]["area_input"].get("value") or "").strip()
-        area = None if area_raw.lower() in ("", "ninguna", "no", "none", "-") else area_raw
-
-        campos_editados = {
-            "tipo": tipo,
-            "nombre_propuesto": nombre,
-            "proposito": proposito,
-            "stack_declarado": stack,
-            "dueno_tecnico": dueno,
-            "area_negocio": area,
-        }
+        campos_editados = _parsear_campos_modal(values)
 
         logger.debug("edicion_view — solicitud_id=%s campos=%s", solicitud_id, list(campos_editados.keys()))
         notifications.set_edicion(solicitud_id, campos_editados)

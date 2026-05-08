@@ -48,6 +48,15 @@ def test_listar_respeta_limite():
     assert len(resultado) <= 3
 
 
+def test_listar_filtra_por_solicitante():
+    storage = StoragePortMock()
+    mia = _guardar_en_estado(storage, _solicitud("app-mia", solicitante="user-mia"), EstadoSolicitud.COMPLETADA)
+    _guardar_en_estado(storage, _solicitud("app-otro", solicitante="user-otro"), EstadoSolicitud.COMPLETADA)
+    resultado = storage.listar_solicitudes(solicitante_filtro="user-mia")
+    assert all(s.solicitante == "user-mia" for s in resultado)
+    assert any(s.id == mia.id for s in resultado)
+
+
 def test_historial_completo_retorna_solicitud_y_eventos():
     storage = StoragePortMock()
     from robok.domain.roles.intake import IntakeRole
