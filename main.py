@@ -250,7 +250,6 @@ def _run_retomar(solicitud_id: str, user_id: str, workflow: Workflow, notificati
         notifications.notificar_solicitante(solicitud_id, f":x: Tu solicitud fue *rechazada*.\n\nMotivo: {e.motivo}")
     except SolicitudRequiereModificaciones as e:
         try:
-            from robok.infra.storage_adapter import SQLiteStorageAdapter as _SA
             # solicitud actualizada desde storage para tener los datos frescos
             notifications.notificar_requiere_modificaciones(
                 workflow._storage.obtener_solicitud(solicitud_id), e.observaciones
@@ -593,6 +592,7 @@ def build_app() -> tuple[App, SQLiteStorageAdapter, SlackNotificationAdapter, Wo
         except KeyError:
             logger.error("retomar_modal: solicitud no encontrada — %s", solicitud_id)
             return
+        notifications.set_routing(solicitud.id, body["channel"]["id"])
         client.views_open(trigger_id=body["trigger_id"], view=_modal_editar_solicitud(solicitud))
 
     # ── Retomar: submit del modal de edición ──────────────────────────────
@@ -603,21 +603,15 @@ def build_app() -> tuple[App, SQLiteStorageAdapter, SlackNotificationAdapter, Wo
         user_id = body["user"]["id"]
         values = body["view"]["state"]["values"]
 
-        tipo = values["tipo_block"]["tipo_input"]["selected_option"]["value"]
-        nombre = values["nombre_block"]["nombre_input"]["value"].strip().lower().replace(" ", "-")
-        proposito = values["proposito_block"]["proposito_input"]["value"].strip()
-        stack = [s.strip().lower() for s in values["stack_block"]["stack_input"]["value"].split(",") if s.strip()]
-        dueno = values["dueno_block"]["dueno_input"]["value"].strip().removeprefix("@")
-        area_raw = (values["area_block"]["area_input"].get("value") or "").strip()
-        area = None if area_raw.lower() in ("", "ninguna", "no", "none", "-") else area_raw
+        campos = _parsear_campos_modal(values)
 
         campos_editados = {
-            "tipo": tipo,
-            "nombre_propuesto": nombre,
-            "proposito": proposito,
-            "stack_declarado": stack,
-            "dueno_tecnico": dueno,
-            "area_negocio": area,
+            "tipo": campos["tipo"],
+            "nombre_propuesto": campos["nombre_propuesto"],
+            "proposito": campos["proposito"],
+            "stack_declarado": campos["stack_declarado"],
+            "dueno_tecnico": campos["dueno_tecnico"],
+            "area_negocio": campos["area_negocio"],
         }
 
         logger.debug("edicion_view — solicitud_id=%s campos=%s", solicitud_id, list(campos_editados.keys()))
