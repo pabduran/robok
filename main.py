@@ -429,7 +429,8 @@ def build_app() -> tuple[App, SQLiteStorageAdapter, SlackNotificationAdapter, Wo
         ack()
         texto = command.get("text", "").strip()
         estado_filtro = texto if texto else None
-        solicitudes = storage.listar_solicitudes(limite=10, estado_filtro=estado_filtro)
+        user_id = command["user_id"]
+        solicitudes = storage.listar_solicitudes(limite=10, estado_filtro=estado_filtro, solicitante_filtro=user_id)
         blocks = notifications.formatear_listado_solicitudes(solicitudes)
         respond(blocks=blocks, text="Historial de solicitudes ROBOK", response_type="ephemeral")
 
@@ -603,16 +604,7 @@ def build_app() -> tuple[App, SQLiteStorageAdapter, SlackNotificationAdapter, Wo
         user_id = body["user"]["id"]
         values = body["view"]["state"]["values"]
 
-        campos = _parsear_campos_modal(values)
-
-        campos_editados = {
-            "tipo": campos["tipo"],
-            "nombre_propuesto": campos["nombre_propuesto"],
-            "proposito": campos["proposito"],
-            "stack_declarado": campos["stack_declarado"],
-            "dueno_tecnico": campos["dueno_tecnico"],
-            "area_negocio": campos["area_negocio"],
-        }
+        campos_editados = _parsear_campos_modal(values)
 
         logger.debug("edicion_view — solicitud_id=%s campos=%s", solicitud_id, list(campos_editados.keys()))
         notifications.set_edicion(solicitud_id, campos_editados)
